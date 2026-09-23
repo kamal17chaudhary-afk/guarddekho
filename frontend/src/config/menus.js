@@ -1,0 +1,33 @@
+import {
+  LayoutDashboard, FileText, ClipboardList, ScrollText, Receipt, AlertTriangle,
+  RefreshCw, Users, ShieldCheck, UserCog, Building2, BarChart3, Settings, Briefcase,
+} from "lucide-react";
+
+export const customerMenu = [
+  { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
+  { label: "Post Requirement", to: "/post-requirement", icon: FileText },
+  { label: "My Requirements", to: "/requirements", icon: ClipboardList },
+  { label: "Contracts", to: "/contracts", icon: ScrollText },
+  { label: "Invoices", to: "/invoices", icon: Receipt },
+  { label: "Incidents", to: "/incidents", icon: AlertTriangle },
+  { label: "Replacements", to: "/replacements", icon: RefreshCw },
+];
+
+export const agencyMenu = [
+  { label: "Dashboard", to: "/agency", icon: LayoutDashboard },
+  { label: "Leads", to: "/agency/leads", icon: ClipboardList },
+  { label: "My Quotations", to: "/agency/quotes", icon: FileText },
+  { label: "Guards", to: "/agency/guards", icon: Users },
+  { label: "Contracts", to: "/agency/contracts", icon: ScrollText },
+  { label: "Invoices", to: "/agency/invoices", icon: Receipt },
+  { label: "Agency Profile", to: "/agency/profile", icon: Briefcase },
+];
+
+export const adminMenu = [
+  { label: "Overview", to: "/admin", icon: LayoutDashboard },
+  { label: "Verification", to: "/admin/verification", icon: ShieldCheck },
+  { label: "Agencies", to: "/admin/agencies", icon: Building2 },
+  { label: "Users", to: "/admin/users", icon: UserCog },
+  { label: "Analytics", to: "/admin/analytics", icon: BarChart3 },
+  { label: "Settings", to: "/admin/settings", icon: Settings },
+];

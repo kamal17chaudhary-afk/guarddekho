@@ -1,0 +1,980 @@
+import os
+import uuid
+import logging
+from typing import List, Optional
+from datetime import datetime, timezone, timedelta
+
+import httpx
+from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends, Cookie, Header
+from starlette.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from db import db, now_iso, now_dt, ADMIN_EMAIL
+from ai import rank_agencies, llm_recommendation, DEFAULT_WEIGHTS
+import seed as seed_module
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("guardx")
+
+app = FastAPI(title="GuardX API")
+api = APIRouter(prefix="/api")
+
+EMERGENT_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+
+
+def uid(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+# ----------------------------- Auth helpers -----------------------------
+async def get_current_user(session_token: Optional[str] = Cookie(None),
+                           authorization: Optional[str] = Header(None)):
+    token = session_token
+    if not token and authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ", 1)[1]
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    sess = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not sess:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    expires_at = sess["expires_at"]
+    if isinstance(expires_at, str):
+        expires_at = datetime.fromisoformat(expires_at)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Session expired")
+    user = await db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
+def require_roles(*roles):
+    async def dep(user: dict = Depends(get_current_user)):
+        if not any(r in user.get("roles", []) for r in roles):
+            raise HTTPException(status_code=403, detail="Forbidden: insufficient role")
+        return user
+    return dep
+
+
+async def get_my_agency(user: dict):
+    return await db.agencies.find_one({"owner_user_id": user["user_id"]}, {"_id": 0})
+
+
+async def notify(user_id: str, ntype: str, title: str, message: str):
+    await db.notifications.insert_one({
+        "id": uid("ntf"), "user_id": user_id, "type": ntype, "title": title,
+        "message": message, "read": False, "created_at": now_iso(),
+    })
+
+
+async def audit(user_id: str, action: str, entity: str, meta: dict = None):
+    await db.audit_logs.insert_one({
+        "id": uid("aud"), "user_id": user_id, "action": action, "entity": entity,
+        "meta": meta or {}, "timestamp": now_iso(),
+    })
+
+
+# ----------------------------- Auth routes -----------------------------
+@api.post("/auth/session")
+async def process_session(request: Request, response: Response):
+    body = await request.json()
+    session_id = body.get("session_id")
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id required")
+    async with httpx.AsyncClient() as hc:
+        r = await hc.get(EMERGENT_SESSION_URL, headers={"X-Session-ID": session_id})
+    if r.status_code != 200:
+        raise HTTPException(status_code=401, detail="Invalid session_id")
+    data = r.json()
+    email = data["email"]
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing:
+        user_id = existing["user_id"]
+        roles = existing.get("roles", ["customer"])
+        if email == ADMIN_EMAIL and "admin" not in roles:
+            roles.append("admin")
+        await db.users.update_one({"user_id": user_id}, {"$set": {
+            "name": data.get("name"), "picture": data.get("picture"), "roles": roles}})
+    else:
+        user_id = uid("user")
+        roles = ["admin", "customer"] if email == ADMIN_EMAIL else ["customer"]
+        await db.users.insert_one({
+            "user_id": user_id, "email": email, "name": data.get("name"),
+            "picture": data.get("picture"), "roles": roles, "active_role": roles[0],
+            "phone": None, "created_at": now_iso(),
+        })
+    session_token = data["session_token"]
+    expires = now_dt() + timedelta(days=7)
+    await db.user_sessions.insert_one({
+        "user_id": user_id, "session_token": session_token,
+        "expires_at": expires.isoformat(), "created_at": now_iso(),
+    })
+    response.set_cookie(key="session_token", value=session_token, httponly=True,
+                        secure=True, samesite="none", path="/", max_age=7 * 24 * 3600)
+    return await db.users.find_one({"user_id": user_id}, {"_id": 0})
+
+
+@api.get("/auth/me")
+async def me(user: dict = Depends(get_current_user)):
+    if "agency" in user.get("roles", []):
+        user["agency"] = await get_my_agency(user)
+    return user
+
+
+@api.post("/auth/logout")
+async def logout(response: Response, session_token: Optional[str] = Cookie(None),
+                 authorization: Optional[str] = Header(None)):
+    token = session_token or (authorization.split(" ", 1)[1] if authorization and authorization.startswith("Bearer ") else None)
+    if token:
+        await db.user_sessions.delete_many({"session_token": token})
+    response.delete_cookie("session_token", path="/")
+    return {"ok": True}
+
+
+@api.post("/auth/active-role")
+async def set_active_role(request: Request, user: dict = Depends(get_current_user)):
+    body = await request.json()
+    role = body.get("role")
+    if role not in user.get("roles", []):
+        raise HTTPException(status_code=400, detail="Role not assigned to user")
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"active_role": role}})
+    return {"ok": True, "active_role": role}
+
+
+# ----------------------------- Public routes -----------------------------
+@api.get("/services")
+async def services():
+    return seed_module.SERVICE_CATEGORIES
+
+
+@api.get("/cities")
+async def cities():
+    return seed_module.CITIES
+
+
+@api.get("/stats")
+async def stats():
+    verified = await db.agencies.count_documents({"verified": True})
+    total_ag = await db.agencies.count_documents({})
+    guards = await db.guards.count_documents({})
+    contracts = await db.contracts.count_documents({})
+    reviews = await db.reviews.count_documents({})
+    cities_covered = len(await db.agencies.distinct("head_office.city"))
+    return {
+        "verified_agencies": verified, "total_agencies": total_ag,
+        "security_professionals": guards, "contracts_facilitated": contracts,
+        "customer_reviews": reviews, "cities_covered": cities_covered,
+    }
+
+
+@api.get("/agencies")
+async def list_agencies(city: Optional[str] = None, pincode: Optional[str] = None,
+                        category: Optional[str] = None, verified: Optional[bool] = None,
+                        min_rating: Optional[float] = None, q: Optional[str] = None,
+                        sort: Optional[str] = "rating"):
+    query = {}
+    if verified is not None:
+        query["verified"] = verified
+    if min_rating:
+        query["rating"] = {"$gte": min_rating}
+    if category:
+        query["services"] = category
+    if q:
+        query["name"] = {"$regex": q, "$options": "i"}
+    ags = await db.agencies.find(query, {"_id": 0}).to_list(500)
+    if city:
+        cl = city.lower()
+        ags = [a for a in ags if cl == (a.get("head_office", {}).get("city", "").lower())
+               or cl in [s.lower() for s in a.get("service_locations", [])]]
+    if pincode:
+        ags = [a for a in ags if str(pincode) in [str(p) for p in a.get("service_pincodes", [])]]
+    if sort == "rating":
+        ags.sort(key=lambda a: a.get("rating", 0), reverse=True)
+    elif sort == "experience":
+        ags.sort(key=lambda a: a.get("years_experience", 0), reverse=True)
+    elif sort == "price":
+        ags.sort(key=lambda a: a.get("price_per_guard_month", 999999))
+    ags.sort(key=lambda a: (not a.get("featured", False)))
+    return ags
+
+
+@api.get("/agencies/{agency_id}")
+async def agency_detail(agency_id: str):
+    ag = await db.agencies.find_one({"id": agency_id}, {"_id": 0})
+    if not ag:
+        raise HTTPException(status_code=404, detail="Agency not found")
+    ag["reviews"] = await db.reviews.find({"agency_id": agency_id, "verified": True}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return ag
+
+
+# ----------------------------- Requirements (customer) -----------------------------
+class RequirementIn(BaseModel):
+    customer_name: str
+    company_name: Optional[str] = ""
+    mobile: str
+    email: Optional[str] = ""
+    location: str
+    pincode: Optional[str] = ""
+    property_type: Optional[str] = ""
+    security_requirement: str
+    num_guards: int = 1
+    gender_pref: Optional[str] = "Any"
+    armed: Optional[str] = "Unarmed"
+    shift_duration: Optional[int] = 12
+    num_shifts: Optional[int] = 1
+    supervisor_required: Optional[bool] = False
+    cctv_required: Optional[bool] = False
+    patrolling_required: Optional[bool] = False
+    contract_duration_months: Optional[int] = 12
+    start_date: Optional[str] = ""
+    budget_range: Optional[str] = ""
+    special_instructions: Optional[str] = ""
+
+
+@api.post("/requirements")
+async def create_requirement(body: RequirementIn, user: dict = Depends(get_current_user)):
+    doc = body.model_dump()
+    doc.update({"id": uid("req"), "customer_user_id": user["user_id"],
+                "status": "OPEN", "created_at": now_iso()})
+    await db.requirements.insert_one(doc)
+    await audit(user["user_id"], "create", "requirement", {"id": doc["id"]})
+    ags = await db.agencies.find({}, {"_id": 0}).to_list(500)
+    for a in rank_agencies(ags, doc, DEFAULT_WEIGHTS)[:8]:
+        if a.get("match_score", 0) > 20:
+            await notify(a["owner_user_id"], "lead", "New security lead",
+                         f"{doc['num_guards']} guards in {doc['location']} — {doc['security_requirement']}")
+    doc.pop("_id", None)
+    return doc
+
+
+@api.get("/requirements/mine")
+async def my_requirements(user: dict = Depends(get_current_user)):
+    return await db.requirements.find({"customer_user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.get("/requirements/{req_id}")
+async def get_requirement(req_id: str, user: dict = Depends(get_current_user)):
+    r = await db.requirements.find_one({"id": req_id}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="Not found")
+    return r
+
+
+@api.get("/requirements/{req_id}/quotes")
+async def requirement_quotes(req_id: str, user: dict = Depends(get_current_user)):
+    return await db.quotes.find({"requirement_id": req_id}, {"_id": 0}).sort("price_per_guard_month", 1).to_list(100)
+
+
+@api.post("/requirements/{req_id}/match")
+async def match_requirement(req_id: str, user: dict = Depends(get_current_user)):
+    req = await db.requirements.find_one({"id": req_id}, {"_id": 0})
+    if not req:
+        raise HTTPException(status_code=404, detail="Requirement not found")
+    cfg = await db.config.find_one({"id": "platform"}, {"_id": 0}) or {}
+    weights = cfg.get("match_weights", DEFAULT_WEIGHTS)
+    ags = await db.agencies.find({}, {"_id": 0}).to_list(500)
+    ranked = rank_agencies(ags, req, weights)[:6]
+    summary = await llm_recommendation(req, ranked)
+    return {"recommended": ranked, "ai_summary": summary, "weights": weights}
+
+
+# ----------------------------- Quotes (agency) -----------------------------
+class QuoteIn(BaseModel):
+    requirement_id: str
+    price_per_guard_month: float
+    supervisor_included: bool = False
+    technology_included: Optional[str] = ""
+    replacement_sla_hours: int = 24
+    contract_terms: Optional[str] = ""
+    message: Optional[str] = ""
+
+
+@api.post("/quotes")
+async def submit_quote(body: QuoteIn, user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        raise HTTPException(status_code=400, detail="Create an agency profile first")
+    req = await db.requirements.find_one({"id": body.requirement_id}, {"_id": 0})
+    if not req:
+        raise HTTPException(status_code=404, detail="Requirement not found")
+    doc = body.model_dump()
+    total = body.price_per_guard_month * (req.get("num_guards") or 1)
+    doc.update({"id": uid("qt"), "agency_id": ag["id"], "agency_name": ag["name"],
+                "agency_rating": ag.get("rating"), "agency_verified": ag.get("verified"),
+                "agency_experience": ag.get("years_experience"), "available_manpower": ag.get("total_guards"),
+                "total_monthly": total, "status": "SUBMITTED", "created_at": now_iso()})
+    await db.quotes.insert_one(doc)
+    await db.requirements.update_one({"id": body.requirement_id}, {"$set": {"status": "QUOTED"}})
+    await notify(req["customer_user_id"], "quote", "New quotation received",
+                 f"{ag['name']} quoted Rs {body.price_per_guard_month:,.0f}/guard/month")
+    await audit(user["user_id"], "create", "quote", {"id": doc["id"]})
+    doc.pop("_id", None)
+    return doc
+
+
+@api.get("/quotes/mine")
+async def my_quotes(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        return []
+    return await db.quotes.find({"agency_id": ag["id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.post("/quotes/{quote_id}/accept")
+async def accept_quote(quote_id: str, user: dict = Depends(get_current_user)):
+    quote = await db.quotes.find_one({"id": quote_id}, {"_id": 0})
+    if not quote:
+        raise HTTPException(status_code=404, detail="Quote not found")
+    req = await db.requirements.find_one({"id": quote["requirement_id"]}, {"_id": 0})
+    if req["customer_user_id"] != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Not your requirement")
+    ag = await db.agencies.find_one({"id": quote["agency_id"]}, {"_id": 0})
+    start = req.get("start_date") or now_iso()[:10]
+    contract = {
+        "id": uid("ctr"), "requirement_id": req["id"], "quote_id": quote_id,
+        "customer_user_id": user["user_id"], "customer_name": req["customer_name"],
+        "agency_id": ag["id"], "agency_name": ag["name"],
+        "service_location": req["location"], "num_guards": req["num_guards"],
+        "shift_timing": f"{req.get('shift_duration',12)} hours x {req.get('num_shifts',1)} shift(s)",
+        "monthly_charges": quote["total_monthly"], "price_per_guard_month": quote["price_per_guard_month"],
+        "contract_duration_months": req.get("contract_duration_months", 12),
+        "replacement_terms": f"Replacement within {quote.get('replacement_sla_hours',24)} hours",
+        "attendance_terms": "Daily digital attendance via QR/GPS check-in.",
+        "sla": "99% guard availability; escalation within 2 hours.",
+        "payment_terms": "Monthly invoice, payable within 15 days.",
+        "termination_terms": "30 days written notice by either party.",
+        "status": "PENDING_ACCEPTANCE", "customer_accepted": False, "agency_accepted": False,
+        "start_date": start, "created_at": now_iso(),
+    }
+    await db.contracts.insert_one(contract)
+    await db.quotes.update_one({"id": quote_id}, {"$set": {"status": "ACCEPTED"}})
+    await db.quotes.update_many({"requirement_id": req["id"], "id": {"$ne": quote_id}}, {"$set": {"status": "REJECTED"}})
+    await db.requirements.update_one({"id": req["id"]}, {"$set": {"status": "CONTRACTED"}})
+    await notify(ag["owner_user_id"], "quote_accepted", "Quotation accepted!",
+                 f"{req['customer_name']} accepted your quote. A contract is pending your acceptance.")
+    await audit(user["user_id"], "accept", "quote", {"id": quote_id, "contract": contract["id"]})
+    contract.pop("_id", None)
+    return contract
+
+
+# ----------------------------- Contracts -----------------------------
+@api.get("/contracts/mine")
+async def customer_contracts(user: dict = Depends(get_current_user)):
+    return await db.contracts.find({"customer_user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.get("/contracts/agency")
+async def agency_contracts(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        return []
+    return await db.contracts.find({"agency_id": ag["id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.get("/contracts/{cid}")
+async def contract_detail(cid: str, user: dict = Depends(get_current_user)):
+    c = await db.contracts.find_one({"id": cid}, {"_id": 0})
+    if not c:
+        raise HTTPException(status_code=404, detail="Not found")
+    return c
+
+
+@api.post("/contracts/{cid}/accept")
+async def contract_accept(cid: str, user: dict = Depends(get_current_user)):
+    c = await db.contracts.find_one({"id": cid}, {"_id": 0})
+    if not c:
+        raise HTTPException(status_code=404, detail="Not found")
+    ag = await get_my_agency(user) if "agency" in user.get("roles", []) else None
+    update = {}
+    if c["customer_user_id"] == user["user_id"]:
+        update["customer_accepted"] = True
+    if ag and ag["id"] == c["agency_id"]:
+        update["agency_accepted"] = True
+    if not update:
+        raise HTTPException(status_code=403, detail="Not a party to this contract")
+    await db.contracts.update_one({"id": cid}, {"$set": update})
+    c = await db.contracts.find_one({"id": cid}, {"_id": 0})
+    if c["customer_accepted"] and c["agency_accepted"] and c["status"] == "PENDING_ACCEPTANCE":
+        await db.contracts.update_one({"id": cid}, {"$set": {"status": "ACTIVE"}})
+        c["status"] = "ACTIVE"
+        await db.agencies.update_one({"id": c["agency_id"]}, {"$inc": {"contracts_completed": 1}})
+        await _create_invoice(c)
+    return c
+
+
+async def _create_invoice(contract: dict):
+    amount = contract["monthly_charges"]
+    tax = round(amount * 0.18, 2)
+    inv = {
+        "id": uid("inv"), "invoice_no": f"GX-{uuid.uuid4().hex[:6].upper()}",
+        "contract_id": contract["id"], "customer_user_id": contract["customer_user_id"],
+        "agency_id": contract["agency_id"], "agency_name": contract["agency_name"],
+        "customer_name": contract["customer_name"],
+        "amount": amount, "tax": tax, "total": round(amount + tax, 2),
+        "status": "PENDING", "issued_date": now_iso()[:10],
+        "due_date": (now_dt() + timedelta(days=15)).isoformat()[:10],
+        "paid_date": None, "created_at": now_iso(),
+    }
+    await db.invoices.insert_one(inv)
+    await notify(contract["customer_user_id"], "invoice", "New invoice",
+                 f"Invoice {inv['invoice_no']} for Rs {inv['total']:,.0f} is due.")
+    inv.pop("_id", None)
+    return inv
+
+
+# ----------------------------- Guards -----------------------------
+class GuardIn(BaseModel):
+    name: str
+    photo: Optional[str] = ""
+    id_verified: bool = False
+    training_status: Optional[str] = "Pending"
+    joining_date: Optional[str] = ""
+    experience_years: Optional[int] = 0
+    gender: Optional[str] = "Male"
+    armed: Optional[bool] = False
+    assigned_location: Optional[str] = ""
+    shift: Optional[str] = ""
+    status: Optional[str] = "ACTIVE"
+
+
+@api.get("/guards")
+async def list_guards(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        return []
+    return await db.guards.find({"agency_id": ag["id"]}, {"_id": 0}).sort("created_at", -1).to_list(500)
+
+
+@api.post("/guards")
+async def add_guard(body: GuardIn, user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        raise HTTPException(status_code=400, detail="Create agency profile first")
+    doc = body.model_dump()
+    doc.update({"id": uid("grd"), "agency_id": ag["id"], "created_at": now_iso()})
+    await db.guards.insert_one(doc)
+    await db.agencies.update_one({"id": ag["id"]}, {"$inc": {"total_guards": 1}})
+    doc.pop("_id", None)
+    return doc
+
+
+@api.put("/guards/{gid}")
+async def update_guard(gid: str, body: GuardIn, user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    await db.guards.update_one({"id": gid, "agency_id": ag["id"]}, {"$set": body.model_dump()})
+    return await db.guards.find_one({"id": gid}, {"_id": 0})
+
+
+# ----------------------------- Attendance -----------------------------
+@api.get("/attendance/contract/{cid}")
+async def attendance_for_contract(cid: str, user: dict = Depends(get_current_user)):
+    return await db.attendance.find({"contract_id": cid}, {"_id": 0}).sort("date", -1).to_list(500)
+
+
+class AttendanceIn(BaseModel):
+    contract_id: str
+    guard_id: str
+    guard_name: str
+    date: str
+    status: str = "PRESENT"
+    method: Optional[str] = "QR Code"
+    check_in: Optional[str] = ""
+    check_out: Optional[str] = ""
+
+
+@api.post("/attendance")
+async def mark_attendance(body: AttendanceIn, user: dict = Depends(require_roles("agency"))):
+    doc = body.model_dump()
+    doc.update({"id": uid("att"), "created_at": now_iso()})
+    await db.attendance.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+# ----------------------------- Incidents -----------------------------
+class IncidentIn(BaseModel):
+    contract_id: Optional[str] = ""
+    category: str
+    description: str
+    location: str
+    incident_datetime: Optional[str] = ""
+    guard_name: Optional[str] = ""
+    supervisor: Optional[str] = ""
+    photos: List[str] = []
+
+
+@api.post("/incidents")
+async def report_incident(body: IncidentIn, user: dict = Depends(get_current_user)):
+    doc = body.model_dump()
+    doc.update({"id": uid("inc"), "customer_user_id": user["user_id"], "status": "OPEN", "created_at": now_iso()})
+    await db.incidents.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.get("/incidents/mine")
+async def my_incidents(user: dict = Depends(get_current_user)):
+    return await db.incidents.find({"customer_user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+# ----------------------------- Emergency Replacement -----------------------------
+class ReplacementIn(BaseModel):
+    contract_id: Optional[str] = ""
+    location: str
+    guard_required: int = 1
+    shift: str
+    reason: str
+    required_by: Optional[str] = ""
+
+
+@api.post("/replacements")
+async def request_replacement(body: ReplacementIn, user: dict = Depends(get_current_user)):
+    doc = body.model_dump()
+    doc.update({"id": uid("rep"), "customer_user_id": user["user_id"], "status": "DISPATCHING",
+                "eta_minutes": 45, "created_at": now_iso()})
+    await db.replacements.insert_one(doc)
+    if body.contract_id:
+        c = await db.contracts.find_one({"id": body.contract_id}, {"_id": 0})
+        if c:
+            ag = await db.agencies.find_one({"id": c["agency_id"]}, {"_id": 0})
+            if ag:
+                await notify(ag["owner_user_id"], "replacement", "Emergency replacement requested",
+                             f"{body.guard_required} guard(s) needed at {body.location} — {body.reason}")
+    doc.pop("_id", None)
+    return doc
+
+
+@api.get("/replacements/mine")
+async def my_replacements(user: dict = Depends(get_current_user)):
+    return await db.replacements.find({"customer_user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.get("/replacements/agency")
+async def agency_replacements(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        return []
+    contracts = await db.contracts.find({"agency_id": ag["id"]}, {"_id": 0}).to_list(500)
+    cids = [c["id"] for c in contracts]
+    return await db.replacements.find({"contract_id": {"$in": cids}}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+# ----------------------------- Invoices & Payments -----------------------------
+@api.get("/invoices/mine")
+async def customer_invoices(user: dict = Depends(get_current_user)):
+    return await db.invoices.find({"customer_user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.get("/invoices/agency")
+async def agency_invoices(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        return []
+    return await db.invoices.find({"agency_id": ag["id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+class InvoiceIn(BaseModel):
+    contract_id: str
+
+
+@api.post("/invoices")
+async def raise_invoice(body: InvoiceIn, user: dict = Depends(require_roles("agency"))):
+    c = await db.contracts.find_one({"id": body.contract_id}, {"_id": 0})
+    if not c:
+        raise HTTPException(status_code=404, detail="Contract not found")
+    return await _create_invoice(c)
+
+
+@api.post("/invoices/{inv_id}/pay")
+async def pay_invoice(inv_id: str, user: dict = Depends(get_current_user)):
+    inv = await db.invoices.find_one({"id": inv_id}, {"_id": 0})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    if inv["status"] == "PAID":
+        return {"invoice_status": "PAID"}
+    cfg = await db.config.find_one({"id": "platform"}, {"_id": 0}) or {}
+    commission_pct = cfg.get("commission_pct", 5)
+    commission = round(inv["amount"] * commission_pct / 100, 2)
+    await db.invoices.update_one({"id": inv_id}, {"$set": {"status": "PAID", "paid_date": now_iso()[:10]}})
+    payment = {
+        "id": uid("pay"), "invoice_id": inv_id, "amount": inv["total"],
+        "commission": commission, "payout": round(inv["amount"] - commission, 2),
+        "method": "UPI", "gateway": "razorpay(simulated)", "status": "SUCCESS",
+        "receipt_no": f"RCPT-{uuid.uuid4().hex[:8].upper()}",
+        "customer_user_id": inv["customer_user_id"], "agency_id": inv["agency_id"],
+        "created_at": now_iso(),
+    }
+    await db.payments.insert_one(payment)
+    ag = await db.agencies.find_one({"id": inv["agency_id"]}, {"_id": 0})
+    if ag:
+        await notify(ag["owner_user_id"], "payment", "Payment received",
+                     f"Invoice {inv['invoice_no']} paid. Payout Rs {payment['payout']:,.0f} after commission.")
+    payment.pop("_id", None)
+    return {"invoice_status": "PAID", "payment": payment}
+
+
+# ----------------------------- Reviews -----------------------------
+class ReviewIn(BaseModel):
+    contract_id: str
+    agency_id: str
+    service_quality: int
+    guard_behaviour: int
+    agency_response: int
+    attendance: int
+    replacement_speed: int
+    professionalism: int
+    comment: Optional[str] = ""
+
+
+@api.post("/reviews")
+async def create_review(body: ReviewIn, user: dict = Depends(get_current_user)):
+    c = await db.contracts.find_one({"id": body.contract_id}, {"_id": 0})
+    if not c or c["customer_user_id"] != user["user_id"]:
+        raise HTTPException(status_code=403, detail="You can only review your own contracts")
+    if await db.reviews.find_one({"contract_id": body.contract_id, "customer_user_id": user["user_id"]}):
+        raise HTTPException(status_code=400, detail="Already reviewed this contract")
+    scores = [body.service_quality, body.guard_behaviour, body.agency_response,
+              body.attendance, body.replacement_speed, body.professionalism]
+    overall = round(sum(scores) / len(scores), 1)
+    doc = body.model_dump()
+    doc.update({"id": uid("rev"), "customer_user_id": user["user_id"], "customer_name": c["customer_name"],
+                "overall": overall, "verified": True, "created_at": now_iso()})
+    await db.reviews.insert_one(doc)
+    revs = await db.reviews.find({"agency_id": body.agency_id, "verified": True}, {"_id": 0}).to_list(1000)
+    avg = round(sum(r["overall"] for r in revs) / len(revs), 1)
+    await db.agencies.update_one({"id": body.agency_id}, {"$set": {"rating": avg}})
+    doc.pop("_id", None)
+    return doc
+
+
+# ----------------------------- Messaging -----------------------------
+class MessageIn(BaseModel):
+    thread_id: str
+    to_user_id: Optional[str] = ""
+    text: str
+
+
+@api.get("/messages/{thread_id}")
+async def get_messages(thread_id: str, user: dict = Depends(get_current_user)):
+    return await db.messages.find({"thread_id": thread_id}, {"_id": 0}).sort("created_at", 1).to_list(500)
+
+
+@api.post("/messages")
+async def send_message(body: MessageIn, user: dict = Depends(get_current_user)):
+    doc = {"id": uid("msg"), "thread_id": body.thread_id, "from_user_id": user["user_id"],
+           "from_name": user.get("name"), "to_user_id": body.to_user_id, "text": body.text, "created_at": now_iso()}
+    await db.messages.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+# ----------------------------- Notifications -----------------------------
+@api.get("/notifications")
+async def get_notifications(user: dict = Depends(get_current_user)):
+    return await db.notifications.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+
+
+@api.post("/notifications/{nid}/read")
+async def read_notification(nid: str, user: dict = Depends(get_current_user)):
+    await db.notifications.update_one({"id": nid, "user_id": user["user_id"]}, {"$set": {"read": True}})
+    return {"ok": True}
+
+
+# ----------------------------- Agency management -----------------------------
+class AgencyIn(BaseModel):
+    name: str
+    logo: Optional[str] = ""
+    description: Optional[str] = ""
+    established_year: Optional[int] = 2015
+    head_office: dict = {}
+    service_locations: List[str] = []
+    service_pincodes: List[str] = []
+    psara_number: Optional[str] = ""
+    gst_number: Optional[str] = ""
+    pan: Optional[str] = ""
+    industries: List[str] = []
+    services: List[str] = []
+    certifications: List[str] = []
+    training_standards: Optional[str] = ""
+    insurance: Optional[str] = ""
+    years_experience: Optional[int] = 0
+    price_per_guard_month: Optional[float] = 15000
+    replacement_sla_hours: Optional[int] = 24
+    response_time_mins: Optional[int] = 60
+
+
+@api.post("/agencies")
+async def register_agency(body: AgencyIn, user: dict = Depends(get_current_user)):
+    if await get_my_agency(user):
+        raise HTTPException(status_code=400, detail="You already have an agency profile")
+    doc = body.model_dump()
+    doc.update({"id": uid("ag"), "owner_user_id": user["user_id"],
+                "verification_status": "PENDING", "verified": False,
+                "psara_status": "PENDING", "gst_verified": False,
+                "total_guards": 0, "rating": 0, "contracts_completed": 0,
+                "response_rate": 90, "subscription_plan": "FREE", "featured": False,
+                "management_team": [], "client_categories": [], "created_at": now_iso()})
+    await db.agencies.insert_one(doc)
+    roles = user.get("roles", [])
+    if "agency" not in roles:
+        roles.append("agency")
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"roles": roles, "active_role": "agency"}})
+    admin = await db.users.find_one({"email": ADMIN_EMAIL}, {"_id": 0})
+    if admin:
+        await notify(admin["user_id"], "verification", "New agency registered", f"{doc['name']} awaits verification.")
+    doc.pop("_id", None)
+    return doc
+
+
+@api.get("/agencies/mine/profile")
+async def my_agency_profile(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        raise HTTPException(status_code=404, detail="No agency profile")
+    return ag
+
+
+@api.put("/agencies/mine/profile")
+async def update_my_agency(body: AgencyIn, user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        raise HTTPException(status_code=404, detail="No agency profile")
+    await db.agencies.update_one({"id": ag["id"]}, {"$set": body.model_dump()})
+    return await db.agencies.find_one({"id": ag["id"]}, {"_id": 0})
+
+
+class DocIn(BaseModel):
+    doc_type: str
+    file_url: str
+    expiry_date: Optional[str] = ""
+
+
+@api.post("/agencies/documents")
+async def upload_document(body: DocIn, user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    doc = {"id": uid("doc"), "agency_id": ag["id"], "doc_type": body.doc_type,
+           "file_url": body.file_url, "expiry_date": body.expiry_date,
+           "status": "PENDING", "uploaded_at": now_iso()}
+    await db.agency_documents.insert_one(doc)
+    await db.agencies.update_one({"id": ag["id"]}, {"$set": {"verification_status": "UNDER_REVIEW"}})
+    doc.pop("_id", None)
+    return doc
+
+
+@api.get("/agencies/documents/mine")
+async def my_documents(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        return []
+    return await db.agency_documents.find({"agency_id": ag["id"]}, {"_id": 0}).to_list(100)
+
+
+@api.get("/leads")
+async def agency_leads(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        return []
+    reqs = await db.requirements.find({"status": {"$in": ["OPEN", "QUOTED"]}}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    quoted = set(q["requirement_id"] for q in await db.quotes.find({"agency_id": ag["id"]}, {"_id": 0}).to_list(500))
+    out = []
+    for r in reqs:
+        s = rank_agencies([ag], r, DEFAULT_WEIGHTS)[0]
+        r["match_score"] = s["match_score"]
+        r["already_quoted"] = r["id"] in quoted
+        out.append(r)
+    out.sort(key=lambda x: x["match_score"], reverse=True)
+    return out
+
+
+@api.post("/subscription/set")
+async def set_subscription(request: Request, user: dict = Depends(require_roles("agency"))):
+    body = await request.json()
+    plan = body.get("plan", "FREE")
+    if plan not in ["FREE", "PRO", "PREMIUM"]:
+        raise HTTPException(status_code=400, detail="Invalid plan")
+    ag = await get_my_agency(user)
+    await db.agencies.update_one({"id": ag["id"]}, {"$set": {"subscription_plan": plan, "featured": plan == "PREMIUM"}})
+    return {"ok": True, "plan": plan, "featured": plan == "PREMIUM"}
+
+
+# ----------------------------- Dashboards -----------------------------
+@api.get("/dashboard/customer")
+async def customer_dashboard(user: dict = Depends(get_current_user)):
+    u = user["user_id"]
+    contracts = await db.contracts.find({"customer_user_id": u}, {"_id": 0}).to_list(500)
+    active = [c for c in contracts if c["status"] == "ACTIVE"]
+    invoices = await db.invoices.find({"customer_user_id": u}, {"_id": 0}).to_list(500)
+    pending_inv = [i for i in invoices if i["status"] != "PAID"]
+    return {
+        "active_contracts": len(active),
+        "security_guards": sum(c["num_guards"] for c in active),
+        "monthly_security_cost": sum(c["monthly_charges"] for c in active),
+        "open_incidents": await db.incidents.count_documents({"customer_user_id": u}),
+        "replacement_requests": await db.replacements.count_documents({"customer_user_id": u}),
+        "pending_invoices": len(pending_inv), "total_invoices": len(invoices),
+        "contracts": contracts[:10], "invoices": invoices[:10],
+    }
+
+
+@api.get("/dashboard/agency")
+async def agency_dashboard(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        raise HTTPException(status_code=404, detail="No agency profile")
+    contracts = await db.contracts.find({"agency_id": ag["id"]}, {"_id": 0}).to_list(500)
+    active = [c for c in contracts if c["status"] == "ACTIVE"]
+    quotes = await db.quotes.find({"agency_id": ag["id"]}, {"_id": 0}).to_list(500)
+    invoices = await db.invoices.find({"agency_id": ag["id"]}, {"_id": 0}).to_list(500)
+    return {
+        "agency": ag,
+        "active_customers": len(set(c["customer_user_id"] for c in active)),
+        "active_contracts": len(active),
+        "total_guards": await db.guards.count_documents({"agency_id": ag["id"]}),
+        "monthly_revenue": sum(c["monthly_charges"] for c in active),
+        "total_revenue": sum(i["total"] for i in invoices if i["status"] == "PAID"),
+        "pending_quotations": len([q for q in quotes if q["status"] == "SUBMITTED"]),
+        "new_leads": await db.requirements.count_documents({"status": {"$in": ["OPEN", "QUOTED"]}}),
+        "rating": ag.get("rating"), "contracts": contracts[:10], "quotes": quotes[:10],
+    }
+
+
+# ----------------------------- Admin -----------------------------
+@api.get("/admin/dashboard")
+async def admin_dashboard(user: dict = Depends(require_roles("admin"))):
+    payments = await db.payments.find({"status": "SUCCESS"}, {"_id": 0}).to_list(1000)
+    return {
+        "total_customers": await db.users.count_documents({"roles": "customer"}),
+        "total_agencies": await db.agencies.count_documents({}),
+        "verified_agencies": await db.agencies.count_documents({"verified": True}),
+        "total_guards": await db.guards.count_documents({}),
+        "active_contracts": await db.contracts.count_documents({"status": "ACTIVE"}),
+        "pending_verification": await db.agencies.count_documents({"verification_status": {"$in": ["PENDING", "UNDER_REVIEW"]}}),
+        "replacement_requests": await db.replacements.count_documents({}),
+        "open_complaints": await db.incidents.count_documents({}),
+        "monthly_gmv": sum(p["amount"] for p in payments),
+        "platform_revenue": sum(p.get("commission", 0) for p in payments),
+    }
+
+
+@api.get("/admin/analytics")
+async def admin_analytics(user: dict = Depends(require_roles("admin"))):
+    contracts = await db.contracts.find({}, {"_id": 0}).to_list(1000)
+    payments = await db.payments.find({"status": "SUCCESS"}, {"_id": 0}).to_list(1000)
+    reqs = await db.requirements.find({}, {"_id": 0}).to_list(1000)
+    city_rev, svc = {}, {}
+    for c in contracts:
+        city_rev[c["service_location"]] = city_rev.get(c["service_location"], 0) + c["monthly_charges"]
+    for r in reqs:
+        svc[r["security_requirement"]] = svc.get(r["security_requirement"], 0) + 1
+    quotes = await db.quotes.count_documents({})
+    accepted = await db.quotes.count_documents({"status": "ACCEPTED"})
+    return {
+        "city_revenue": [{"city": k, "revenue": v} for k, v in sorted(city_rev.items(), key=lambda x: -x[1])],
+        "service_demand": [{"service": k, "count": v} for k, v in sorted(svc.items(), key=lambda x: -x[1])],
+        "total_requirements": len(reqs), "total_quotes": quotes,
+        "quote_conversion": round((accepted / quotes * 100) if quotes else 0, 1),
+        "avg_contract_value": round(sum(c["monthly_charges"] for c in contracts) / len(contracts), 0) if contracts else 0,
+        "gmv": sum(p["amount"] for p in payments),
+        "commission": sum(p.get("commission", 0) for p in payments),
+    }
+
+
+@api.get("/admin/agencies")
+async def admin_agencies(user: dict = Depends(require_roles("admin"))):
+    return await db.agencies.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+
+
+@api.post("/admin/agencies/{agency_id}/verify")
+async def verify_agency(agency_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    status = body.get("status")
+    if status not in ["VERIFIED", "REJECTED", "UNDER_REVIEW", "PENDING", "EXPIRED"]:
+        raise HTTPException(status_code=400, detail="Invalid status")
+    update = {"verification_status": status, "verified": status == "VERIFIED"}
+    if status == "VERIFIED":
+        update["psara_status"] = "VALID"
+        update["gst_verified"] = True
+    ag = await db.agencies.find_one({"id": agency_id}, {"_id": 0})
+    await db.agencies.update_one({"id": agency_id}, {"$set": update})
+    if ag:
+        await notify(ag["owner_user_id"], "verification", f"Verification {status}",
+                     f"Your agency verification status is now {status}.")
+    await audit(user["user_id"], "verify", "agency", {"id": agency_id, "status": status})
+    return {"ok": True, "status": status}
+
+
+@api.get("/admin/documents/pending")
+async def pending_documents(user: dict = Depends(require_roles("admin"))):
+    docs = await db.agency_documents.find({"status": {"$in": ["PENDING", "UNDER_REVIEW"]}}, {"_id": 0}).to_list(500)
+    for d in docs:
+        ag = await db.agencies.find_one({"id": d["agency_id"]}, {"_id": 0})
+        d["agency_name"] = ag["name"] if ag else "Unknown"
+    return docs
+
+
+@api.post("/admin/documents/{doc_id}/review")
+async def review_document(doc_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    await db.agency_documents.update_one({"id": doc_id}, {"$set": {"status": body.get("status")}})
+    return {"ok": True}
+
+
+@api.get("/admin/users")
+async def admin_users(user: dict = Depends(require_roles("admin"))):
+    return await db.users.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+
+
+@api.get("/admin/contracts")
+async def admin_contracts(user: dict = Depends(require_roles("admin"))):
+    return await db.contracts.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+
+
+@api.get("/admin/config")
+async def get_config(user: dict = Depends(require_roles("admin"))):
+    cfg = await db.config.find_one({"id": "platform"}, {"_id": 0})
+    return cfg or {"id": "platform", "commission_pct": 5, "match_weights": DEFAULT_WEIGHTS, "plans": seed_module.PLANS}
+
+
+@api.put("/admin/config")
+async def update_config(request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    body["id"] = "platform"
+    await db.config.update_one({"id": "platform"}, {"$set": body}, upsert=True)
+    return await db.config.find_one({"id": "platform"}, {"_id": 0})
+
+
+@api.get("/pricing")
+async def pricing():
+    cfg = await db.config.find_one({"id": "platform"}, {"_id": 0})
+    return {"plans": (cfg or {}).get("plans", seed_module.PLANS),
+            "commission_pct": (cfg or {}).get("commission_pct", 5)}
+
+
+@api.get("/")
+async def root():
+    return {"message": "GuardX API", "status": "ok"}
+
+
+app.include_router(api)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("startup")
+async def startup():
+    await seed_module.ensure_seed(db)
+    logger.info("GuardX startup complete")
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    from db import client
+    client.close()

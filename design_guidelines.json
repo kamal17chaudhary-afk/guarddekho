@@ -1,0 +1,113 @@
+{
+  "project_name": "GuardX",
+  "theme": "light",
+  "archetype": "Swiss & High-Contrast mixed with Corporate Trust",
+  "typography": {
+    "fonts": {
+      "heading": "Outfit",
+      "body": "IBM Plex Sans",
+      "mono": "JetBrains Mono"
+    },
+    "rules": {
+      "heading_style": "Tracking tight (tracking-tight or tracking-tighter). Avoid Inter. Use Outfit for a strong, modern, authoritative B2B tech feel.",
+      "body_style": "IBM Plex Sans for dashboards and dense data readability. Leading relaxed for paragraphs.",
+      "hierarchy": "H1 max text-5xl/6xl. Do not use text-7xl+. Jump between heading and subheading must not exceed 2 Tailwind steps. Do not default to bold; mix font-light and font-black.",
+      "labels": "Overlines/Labels MUST be Uppercase + Tiny + Wide Spacing (tracking-[0.2em])."
+    }
+  },
+  "colors": {
+    "primary": "#0F172A",
+    "accent": "#FF5A1F",
+    "background_light": "#F8FAFC",
+    "surface_light": "#FFFFFF",
+    "text_main": "#0F172A",
+    "text_muted": "#475569",
+    "border": "#E2E8F0",
+    "success": "#10B981",
+    "warning": "#F59E0B",
+    "rules": {
+      "gradients": "Do not use dark colors as gradients. Avoid generic full-screen gradients. Color is for function and guiding action.",
+      "contrast": "Ensure text meets APCA standards. Explicitly set text color on hover (e.g. hover:bg-slate-900 hover:text-white).",
+      "focus": "Focus states must have HIGHER contrast (e.g. focus:ring-2 focus:ring-[#FF5A1F])."
+    }
+  },
+  "visual_enhancers": {
+    "shadows": "Ambient + direct layered shadows. shadow-sm on base cards, shadow-lg on hover.",
+    "borders": "1px subtle borders (border-slate-200) for a crisp, technical look. Grid borders (border-collapse style) for feature matrices.",
+    "surfaces": "Use Glassmorphism (backdrop-blur-xl bg-white/70 with 1px border-white/40) for sticky headers. Use Flat Solid for dashboard widgets (Neumorphism variant with sharp 1px border)."
+  },
+  "layouts": {
+    "marketing": {
+      "type": "Bento Grid (The 'Tetris' Grid)",
+      "classes": "grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-8 md:gap-12",
+      "rules": "Asymmetry. Never fill 100% of the grid perfectly. Leave breathing room."
+    },
+    "dashboard": {
+      "type": "High Density Grid",
+      "classes": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6",
+      "rules": "Every pixel utilized. Use h-full on children. Sharp edges or subtle roundness (max 8px radius)."
+    },
+    "spacing": "Generous Spacing Philosophy. Use p-8, p-12, p-16 for containers. Containers with borders MUST have internal padding."
+  },
+  "components": {
+    "buttons": "Sharp or slightly rounded (rounded-md). High-contrast. Only use primary color for CTAs.",
+    "cards": "Subtle roundness, max 8px border-radius. Avoid generic Shadcn cards for marketing layouts; use pure HTML+Tailwind for overlapping elements.",
+    "forms": "Use Shadcn components but heavily customize. No native <input>. The search form on the hero must be prominent.",
+    "tables": "Metadata-heavy layouts for comparison. Use Shadcn tables.",
+    "badges": "Crucial for 'Verified', 'PSARA', 'GST'. Small, high-contrast pills."
+  },
+  "motion": {
+    "hover": "Slight lift (-translate-y-1), subtle shadow increase.",
+    "transitions": "Use specific properties (e.g. transition: transform 0.2s ease, opacity 0.2s ease), NOT transition: all.",
+    "interactions": "Hover states on all interactive elements. Micro-interactions for feedback."
+  },
+  "media": {
+    "image_urls": {
+      "hero_background": {
+        "url": "https://images.pexels.com/photos/290275/pexels-photo-290275.jpeg",
+        "category": "Hero Section",
+        "description": "Modern office building exterior to signify corporate B2B focus"
+      },
+      "security_guard_professional": {
+        "url": "https://images.pexels.com/photos/27299956/pexels-photo-27299956.jpeg",
+        "category": "Services / Agencies",
+        "description": "Professional security guard on street"
+      },
+      "cctv_technology": {
+        "url": "https://images.pexels.com/photos/430208/pexels-photo-430208.jpeg",
+        "category": "Services / Tech Security",
+        "description": "Surveillance cameras highlighting tech aspect"
+      },
+      "b2b_trust_handshake": {
+        "url": "https://images.unsplash.com/photo-1521791136064-7986c2920216",
+        "category": "About / Trust Elements",
+        "description": "Business handshake signifying verified contracts and trust"
+      }
+    },
+    "rules": "Hero Image Overlay: Max opacity bg-black/50 or bg-white/40. Let the image breathe. Do not use placeholder images."
+  },
+  "icons": {
+    "library": "lucide-react",
+    "rules": "Minimal, clean icons. Avoid AI emojis."
+  },
+  "instructions_to_main_agent": [
+    "Build three primary interfaces: Customer app/website, Security Agency portal, and Admin control panel.",
+    "Implement a prominent Homepage Search Form: Location, Requirement, Guards, Start Date, Duration.",
+    "Agency search cards MUST prominently display badges (Verified, PSARA, GST), ratings, and guard count.",
+    "Use category + pattern filters for fast discovery in the marketplace.",
+    "Implement table and metadata-heavy layouts for the Quotation comparison feature.",
+    "Dashboards (Customer, Agency, Admin) should use a dense, high-contrast, cardless or 1px border aesthetic.",
+    "Ensure completely transparent backgrounds are NEVER used for headers, overlays, or dropdowns. Use crystal glassmorphism or solid colors."
+  ],
+  "universal_guidelines_for_main_agent": [
+    "Do not converge toward generic outputs. Use layered design elements with z-index hierarchy.",
+    "Do not center align the App container (no .App { text-align: center }).",
+    "Avoid AI assistant emojis.",
+    "Every interaction needs micro-animations.",
+    "Use 2-3x more spacing than feels comfortable.",
+    "Prioritize using pre-existing Shadcn components. Do not use HTML-based components for advanced interactions (use Shadcn calendar, dropdown, etc.).",
+    "Use 'sonner' for toasts.",
+    "All interactive and key informational elements MUST include a data-testid attribute in kebab-case, based on role (e.g., data-testid='login-submit-button').",
+    "Override default stretch behavior on grids with align-items: start where necessary."
+  ]
+}
