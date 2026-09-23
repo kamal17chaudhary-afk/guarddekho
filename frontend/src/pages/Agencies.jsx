@@ -40,7 +40,7 @@ export default function Agencies() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     api.get("/cities").then((r) => setCities(r.data)).catch(() => {});
-    api.get("/services").then((r) => setCats(r.data.flatMap((c) => c.services))).catch(() => {});
+    api.get("/services").then((r) => setCats([...new Set(r.data.flatMap((c) => c.services))])).catch(() => {});
   }, []);
 
   const toggleCompare = (a) => {

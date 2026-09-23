@@ -192,11 +192,11 @@ async def list_agencies(city: Optional[str] = None, pincode: Optional[str] = Non
         ags = [a for a in ags if str(pincode) in [str(p) for p in a.get("service_pincodes", [])]]
     if sort == "rating":
         ags.sort(key=lambda a: a.get("rating", 0), reverse=True)
+        ags.sort(key=lambda a: (not a.get("featured", False)))
     elif sort == "experience":
         ags.sort(key=lambda a: a.get("years_experience", 0), reverse=True)
     elif sort == "price":
         ags.sort(key=lambda a: a.get("price_per_guard_month", 999999))
-    ags.sort(key=lambda a: (not a.get("featured", False)))
     return ags
 
 
