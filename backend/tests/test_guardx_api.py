@@ -340,8 +340,16 @@ class TestAdmin:
         r = requests.get(f"{BASE_URL}/api/admin/analytics", headers=auth_headers(admin_session["token"]))
         assert r.status_code == 200
         d = r.json()
-        for k in ("city_revenue", "service_demand", "gmv", "commission"):
-            assert k in d
+        # Regression: verify all keys and avg_contract_value fix
+        for k in ("city_revenue", "service_demand", "total_requirements", "total_quotes",
+                  "quote_conversion", "avg_contract_value", "gmv", "commission"):
+            assert k in d, f"missing key {k}"
+        assert isinstance(d["city_revenue"], list)
+        assert isinstance(d["service_demand"], list)
+        assert isinstance(d["avg_contract_value"], (int, float))
+        assert d["avg_contract_value"] >= 0
+        assert isinstance(d["total_requirements"], int)
+        assert isinstance(d["total_quotes"], int)
 
     def test_config_update(self, admin_session):
         r = requests.get(f"{BASE_URL}/api/admin/config", headers=auth_headers(admin_session["token"]))
