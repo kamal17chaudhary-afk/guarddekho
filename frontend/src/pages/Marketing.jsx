@@ -157,7 +157,7 @@ export function FAQ() {
       <section className="max-w-3xl mx-auto px-6 py-16">
         <Accordion type="single" collapsible className="space-y-3">
           {faqs.map(([q, a], i) => (
-            <AccordionItem key={i} value={`i${i}`} className="bg-white border border-navy-200 rounded-xl px-5" data-testid={`faq-${i}`}>
+            <AccordionItem key={q} value={`i${i}`} className="bg-white border border-navy-200 rounded-xl px-5" data-testid={`faq-${i}`}>
               <AccordionTrigger className="font-heading font-semibold text-navy-900 hover:no-underline">{q}</AccordionTrigger>
               <AccordionContent className="text-navy-600">{a}</AccordionContent>
             </AccordionItem>

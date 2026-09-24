@@ -17,7 +17,7 @@ export default function DashboardShell({ menu, title, children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const loadNotifs = async () => {
-    try { const { data } = await api.get("/notifications"); setNotifs(data); } catch (e) {}
+    try { const { data } = await api.get("/notifications"); setNotifs(data); } catch (e) { console.error("Failed to load notifications", e); }
   };
   useEffect(() => { loadNotifs(); }, []);
   const unread = notifs.filter((n) => !n.read).length;

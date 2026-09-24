@@ -870,12 +870,13 @@ async def admin_analytics(user: dict = Depends(require_roles("admin"))):
         svc[r["security_requirement"]] = svc.get(r["security_requirement"], 0) + 1
     quotes = await db.quotes.count_documents({})
     accepted = await db.quotes.count_documents({"status": "ACCEPTED"})
+    avg_contract_value = round(sum(x["monthly_charges"] for x in contracts) / len(contracts), 0) if contracts else 0
     return {
         "city_revenue": [{"city": k, "revenue": v} for k, v in sorted(city_rev.items(), key=lambda x: -x[1])],
         "service_demand": [{"service": k, "count": v} for k, v in sorted(svc.items(), key=lambda x: -x[1])],
         "total_requirements": len(reqs), "total_quotes": quotes,
         "quote_conversion": round((accepted / quotes * 100) if quotes else 0, 1),
-        "avg_contract_value": round(sum(c["monthly_charges"] for c in contracts) / len(contracts), 0) if contracts else 0,
+        "avg_contract_value": avg_contract_value,
         "gmv": sum(p["amount"] for p in payments),
         "commission": sum(p.get("commission", 0) for p in payments),
     }
