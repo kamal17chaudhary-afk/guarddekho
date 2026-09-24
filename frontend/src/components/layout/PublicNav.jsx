@@ -15,13 +15,9 @@ const NAV = [
 
 export function Logo({ light }) {
   return (
-    <Link to="/" className="flex items-center gap-2" data-testid="logo-home-link">
-      <div className="w-9 h-9 rounded-lg bg-brand flex items-center justify-center shadow-lg shadow-brand/30">
-        <ShieldCheck className="w-5 h-5 text-white" />
-      </div>
-      <span className={`font-heading text-xl font-extrabold tracking-tight ${light ? "text-white" : "text-navy-900"}`}>
-        Guard<span className="text-brand">7</span>
-      </span>
+    <Link to="/" className="flex items-center" data-testid="logo-home-link">
+      <img src="/guard7-logo.png" alt="Guard7 — Find, Verify, Book, Protect"
+        className={`h-11 w-auto object-contain rounded-lg ${light ? "bg-white p-1" : ""}`} />
     </Link>
   );
 }

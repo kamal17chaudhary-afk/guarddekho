@@ -15,9 +15,8 @@ export default function Login() {
     <div className="min-h-screen grid lg:grid-cols-2">
       <div className="hidden lg:flex flex-col justify-between bg-navy-900 text-white p-12 relative overflow-hidden">
         <div className="absolute inset-0 hero-grid opacity-[0.06]" />
-        <Link to="/" className="flex items-center gap-2 relative z-10">
-          <div className="w-9 h-9 rounded-lg bg-brand flex items-center justify-center"><ShieldCheck className="w-5 h-5" /></div>
-          <span className="font-heading text-xl font-extrabold">Guard<span className="text-brand">7</span></span>
+        <Link to="/" className="relative z-10">
+          <img src="/guard7-logo.png" alt="Guard7" className="h-16 w-auto rounded-xl bg-white p-2" />
         </Link>
         <div className="relative z-10">
           <h1 className="font-heading text-4xl font-extrabold tracking-tighter leading-tight">One platform for<br />professional security.</h1>
