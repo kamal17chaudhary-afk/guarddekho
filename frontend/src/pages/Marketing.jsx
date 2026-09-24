@@ -122,9 +122,14 @@ export function Contact() {
       <Hero eyebrow="Contact" title="Get in touch with our team" />
       <section className="max-w-5xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-10">
         <div className="space-y-5">
+          <div>
+            <p className="font-heading font-semibold text-navy-900">Vent Cure Hospitality LLP</p>
+            <p className="text-sm text-navy-500">Operating GuardX — India's Verified Security Marketplace</p>
+          </div>
+          <div className="flex items-start gap-3 text-navy-700"><MapPin className="text-brand mt-0.5 shrink-0" size={20} /> 215/Loha Bhavan, Near Old High Court, Income Tax, Navrangpura, Ashram Road, Ahmedabad - 380013</div>
           <div className="flex items-center gap-3 text-navy-700"><Mail className="text-brand" size={20} /> support@guardx.in</div>
           <div className="flex items-center gap-3 text-navy-700"><Phone className="text-brand" size={20} /> 1800-000-GUARD</div>
-          <div className="flex items-center gap-3 text-navy-700"><MapPin className="text-brand" size={20} /> Ahmedabad · Mumbai · Delhi · Bangalore</div>
+          <div className="text-sm text-navy-500 border-t border-navy-200 pt-4"><span className="font-semibold text-navy-700">GSTIN:</span> <span className="font-mono">24ABAFV4369A2ZE</span></div>
         </div>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); toast.success("Message sent! Our team will reach out shortly."); setForm({ name: "", email: "", message: "" }); }}>
           <Input placeholder="Your name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required data-testid="contact-name" />

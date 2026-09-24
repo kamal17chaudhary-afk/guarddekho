@@ -31,9 +31,19 @@ export default function Footer() {
         ))}
       </div>
       <div className="border-t border-navy-800">
-        <div className="max-w-7xl mx-auto px-6 py-6 flex flex-col md:flex-row justify-between gap-3 text-xs text-navy-500">
-          <p>© {new Date().getFullYear()} GuardX Technologies. All rights reserved.</p>
-          <p>GuardX is a technology marketplace facilitating connections between customers and security service providers.</p>
+        <div className="max-w-7xl mx-auto px-6 py-8 grid gap-6 md:grid-cols-3 text-xs text-navy-500">
+          <div>
+            <p className="text-navy-300 font-semibold">Vent Cure Hospitality LLP</p>
+            <p className="mt-1 leading-relaxed">215/Loha Bhavan, Near Old High Court, Income Tax, Navrangpura, Ashram Road, Ahmedabad - 380013</p>
+          </div>
+          <div>
+            <p className="text-navy-300 font-semibold">GSTIN</p>
+            <p className="mt-1 font-mono">24ABAFV4369A2ZE</p>
+          </div>
+          <div className="md:text-right">
+            <p>© {new Date().getFullYear()} Vent Cure Hospitality LLP. All rights reserved.</p>
+            <p className="mt-1">GuardX is a technology marketplace facilitating connections between customers and security service providers.</p>
+          </div>
         </div>
       </div>
     </footer>
