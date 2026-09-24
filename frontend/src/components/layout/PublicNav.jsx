@@ -20,7 +20,7 @@ export function Logo({ light }) {
         <ShieldCheck className="w-5 h-5 text-white" />
       </div>
       <span className={`font-heading text-xl font-extrabold tracking-tight ${light ? "text-white" : "text-navy-900"}`}>
-        Guard<span className="text-brand">X</span>
+        Guard<span className="text-brand">7</span>
       </span>
     </Link>
   );

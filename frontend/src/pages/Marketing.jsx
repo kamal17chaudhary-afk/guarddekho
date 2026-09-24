@@ -58,7 +58,7 @@ export function ForAgencies() {
   ];
   return (
     <div>
-      <Hero eyebrow="For Agencies" title="Win more security contracts on GuardX" sub="Join India's verified security marketplace. Get leads, submit quotations and manage your entire operation." />
+      <Hero eyebrow="For Agencies" title="Win more security contracts on Guard7" sub="Join India's verified security marketplace. Get leads, submit quotations and manage your entire operation." />
       <section className="max-w-7xl mx-auto px-6 py-16">
         <div className="grid md:grid-cols-2 gap-5">
           {benefits.map(([Icon, t, d]) => (
@@ -105,9 +105,9 @@ export function ForBusinesses() {
 export function About() {
   return (
     <div>
-      <Hero eyebrow="About GuardX" title="India's verified security services marketplace" sub="We connect customers with verified security agencies, guards and technology providers — positioning security as a technology-driven, managed service." />
+      <Hero eyebrow="About Guard7" title="India's verified security services marketplace" sub="We connect customers with verified security agencies, guards and technology providers — positioning security as a technology-driven, managed service." />
       <section className="max-w-4xl mx-auto px-6 py-16 space-y-6 text-navy-700 leading-relaxed">
-        <p>GuardX is a technology marketplace and security-management platform, not a manpower supplier. We bring transparency, compliance and accountability to a fragmented industry.</p>
+        <p>Guard7 is a technology marketplace and security-management platform, not a manpower supplier. We bring transparency, compliance and accountability to a fragmented industry.</p>
         <p>Customers post requirements, compare verified quotations, sign digital contracts and manage attendance, replacements, incidents and payments from a single dashboard. Agencies get qualified leads, management tools and faster payouts.</p>
         <p>Verification status is controlled by our platform team — an agency is never marked legally verified merely because documents were uploaded.</p>
       </section>
@@ -124,10 +124,10 @@ export function Contact() {
         <div className="space-y-5">
           <div>
             <p className="font-heading font-semibold text-navy-900">Vent Cure Hospitality LLP</p>
-            <p className="text-sm text-navy-500">Operating GuardX — India's Verified Security Marketplace</p>
+            <p className="text-sm text-navy-500">Operating Guard7 — India's Verified Security Marketplace</p>
           </div>
           <div className="flex items-start gap-3 text-navy-700"><MapPin className="text-brand mt-0.5 shrink-0" size={20} /> 215/Loha Bhavan, Near Old High Court, Income Tax, Navrangpura, Ashram Road, Ahmedabad - 380013</div>
-          <div className="flex items-center gap-3 text-navy-700"><Mail className="text-brand" size={20} /> support@guardx.in</div>
+          <div className="flex items-center gap-3 text-navy-700"><Mail className="text-brand" size={20} /> support@guard7.in</div>
           <div className="flex items-center gap-3 text-navy-700"><Phone className="text-brand" size={20} /> 1800-000-GUARD</div>
           <div className="text-sm text-navy-500 border-t border-navy-200 pt-4"><span className="font-semibold text-navy-700">GSTIN:</span> <span className="font-mono">24ABAFV4369A2ZE</span></div>
         </div>
@@ -144,10 +144,10 @@ export function Contact() {
 
 export function FAQ() {
   const faqs = [
-    ["What is GuardX?", "GuardX is India's verified security services marketplace connecting customers with security agencies, guards and technology providers."],
+    ["What is Guard7?", "Guard7 is India's verified security services marketplace connecting customers with security agencies, guards and technology providers."],
     ["How are agencies verified?", "Agencies submit compliance documents (PSARA, GST, registration, KYC). Our platform team reviews them before granting the Verified badge. Uploading documents alone does not make an agency verified."],
     ["Is it free for customers?", "Yes. Posting requirements and comparing quotations is free for customers. Agencies pay via subscriptions, commissions and lead fees."],
-    ["How do payments work?", "Invoices are raised against contracts and paid online. GuardX deducts a platform commission and pays out the balance to the agency."],
+    ["How do payments work?", "Invoices are raised against contracts and paid online. Guard7 deducts a platform commission and pays out the balance to the agency."],
     ["What if a guard is absent?", "Use Emergency Replacement to request a replacement guard. Eligible agencies respond with an ETA."],
     ["Which cities are covered?", "We operate across major Indian cities including Ahmedabad, Mumbai, Delhi, Bangalore, Pune, Surat, Hyderabad and more."],
   ];
@@ -169,10 +169,10 @@ export function FAQ() {
 }
 
 const LEGAL = {
-  terms: ["Terms & Conditions", "GuardX operates as a technology marketplace that facilitates connections and contracts between customers and independent security service providers. GuardX is not the employer of any security guard and does not directly provide security services. Regulatory responsibility, including compliance with the PSARA Act and applicable labour laws, remains with the relevant service provider and customer as applicable. By using the platform you agree to use it lawfully and provide accurate information."],
+  terms: ["Terms & Conditions", "Guard7 operates as a technology marketplace that facilitates connections and contracts between customers and independent security service providers. Guard7 is not the employer of any security guard and does not directly provide security services. Regulatory responsibility, including compliance with the PSARA Act and applicable labour laws, remains with the relevant service provider and customer as applicable. By using the platform you agree to use it lawfully and provide accurate information."],
   privacy: ["Privacy Policy", "We collect only the information necessary to operate the marketplace. Sensitive KYC and compliance documents are stored securely and are not publicly accessible. We do not expose personal phone numbers until the platform's business rules allow it. You may request access to or deletion of your data subject to legal retention requirements."],
-  disclaimer: ["Marketplace Disclaimer", "Listings, ratings and quotations are provided by third-party agencies. While GuardX verifies compliance documents before granting a Verified badge, customers are responsible for their own due diligence before entering into a contract. Numerical claims shown on the platform reflect actual platform data."],
-  verification: ["Agency Verification Policy", "Verification status is controlled exclusively by the GuardX platform administration. An agency is never marked legally verified merely because documents have been uploaded. Documents may include PSARA licence, GST certificate, company registration, KYC, insurance and other applicable regulatory records. Verification may be set to Pending, Under Review, Verified, Rejected or Expired, with expiry alerts."],
+  disclaimer: ["Marketplace Disclaimer", "Listings, ratings and quotations are provided by third-party agencies. While Guard7 verifies compliance documents before granting a Verified badge, customers are responsible for their own due diligence before entering into a contract. Numerical claims shown on the platform reflect actual platform data."],
+  verification: ["Agency Verification Policy", "Verification status is controlled exclusively by the Guard7 platform administration. An agency is never marked legally verified merely because documents have been uploaded. Documents may include PSARA licence, GST certificate, company registration, KYC, insurance and other applicable regulatory records. Verification may be set to Pending, Under Review, Verified, Rejected or Expired, with expiry alerts."],
   refund: ["Refund Policy", "Refunds for platform fees and prepaid services are handled case-by-case in line with the specific service terms. Contract-level payments between customers and agencies are governed by the executed contract's payment and cancellation terms."],
   cancellation: ["Cancellation Policy", "Contracts may be cancelled subject to the notice period specified in the digital contract (typically 30 days). Cancellation of subscriptions takes effect at the end of the current billing cycle."],
   data: ["Data Protection Policy", "We implement role-based access control, encrypted storage of sensitive data, audit logging and secure document handling. Backups are maintained to protect against data loss. Access to KYC documents is restricted to authorized platform administrators."],

@@ -1,4 +1,4 @@
-"""Seed data for GuardX marketplace."""
+"""Seed data for Guard7 marketplace."""
 import uuid
 from datetime import datetime, timezone, timedelta
 
