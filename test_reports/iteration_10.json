@@ -1,0 +1,27 @@
+{
+  "summary": "Verified new Agency Registration + real object-storage file upload/preview/delete + verified-badge gating end-to-end. Backend: 13/13 pytest cases pass (uploads png ok, bad-type rejected, unauth 401/403; POST /api/agencies creates verification_status=PENDING & verified=false, grants agency role & active_role, computes total_guards from available_guards else male+female, duplicate registration -> 400; POST /api/agencies/documents flips agency to UNDER_REVIEW while verified stays false; GET /agencies/documents/mine lists, DELETE soft-deletes; admin POST /api/admin/agencies/{id}/verify flips verified to true; RBAC: /agencies/mine/profile & /agencies/documents/mine both 401/403 for non-agency users; regression: admin leadmgr /leads and /stats still 200). Frontend Playwright on the public URL: /for-agencies CTA (agency-register-cta) -> /agency/register form, filled all data-testid fields, uploaded real PNG logo via Emergent object storage, submitted -> navigated to /agency dashboard which shows an 'Unverified' + 'PENDING' badge and 'My Leads' in the sidebar. /agency/profile Documents tab: selected PSARA type, uploaded real PNG, row rendered with Preview link (points to {BACKEND}/api/files/guarddekho/agency/<uid>/<hash>.png) and Delete button; delete removes row and profile shows UNDER REVIEW.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_agency_registration.py",
+    "/app/test_reports/pytest/agency_registration.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py has grown to 1800 lines - still recommend splitting into modules (agencies, uploads, leads, admin) per >700-line guideline.",
+    "AgencyIn model on update (PUT /agencies/mine/profile) would let an agency overwrite total_guards indirectly only via available_guards/male/female because server.py update path does not recompute total_guards (only register_agency does). Consider computing on update too so profile edits keep total_guards in sync.",
+    "POST /api/uploads accepts any authenticated user (even a customer with no agency); by design serves as generic upload but consider tagging usage/scope for future auditing.",
+    "AgencyRegister sends flat address fields + head_office; backend AgencyIn accepts extra top-level district/pincode duplicates - harmless but a minor schema drift."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_agency_registration.py",
+    "/app/test_reports/iteration_10.json"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100%"},
+  "test_credentials": "Admin per /app/memory/test_credentials.md. UI test used Mongo-injected session token cookie (session_token) per conftest pattern; created fresh customer user each run.",
+  "seed_data_creation": "Created TEST_ prefixed agencies via API and one UI agency 'TEST_UI_Agency_XYZ' with real uploaded PNG logo. All safely prefixed for future cleanup.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New regression file /app/backend/tests/test_agency_registration.py covers: /api/uploads (png ok / bad-type 400 / auth), /api/agencies register (pending, unverified, role granted, total_guards derivation, duplicate 400, auth), /api/agencies/documents (real file, UNDER_REVIEW flip, list+soft-delete), admin verify flips verified=true, RBAC, and leadmgr regression. Sessions injected via conftest.create_session. Frontend uses cookie 'session_token' (secure, sameSite None).",
+  "rca of the issue": "N/A - feature verification; original gap (no agency registration form) is now fully wired: UI form -> /api/agencies -> role & active_role updated -> dashboard visible with My Leads. Verified badge correctly gated behind admin approval endpoint."
+}

@@ -32,7 +32,8 @@ Registration, agency verification (admin-controlled), requirement posting, agenc
 - ✅ Backend fully tested (44/44 pytest)
 
 ## Changelog
-- 2026-06: **Lead Channels** — forwarding a lead now supports an **Email** channel (admin picks In-app + Email per forward in the Forward dialog); email sent to the agency's registered address via Emergent-managed Resend (`send_lead_forward_email`, non-blocking). SMS/WhatsApp deferred (need Twilio keys). Deployed to production.
+- 2026-06: **Agency Registration + real file uploads** (100% tested). New `/agency/register` multi-section form (basic, business/PSARA/licence, address, service areas, services multi-select, manpower breakdown, logo) wired to POST /api/agencies with expanded fields; entry CTAs on For-Agencies/About/Contact/Login. Real **Emergent object storage** (`storage.py`) for logo + verification documents via POST /api/uploads + GET /api/files/{path}; Agency Profile Edit now supports logo upload/replace and document upload/preview/delete (soft-delete). Verified badge stays gated behind admin approval (verification_status PENDING on register).
+- 2026-06: Homepage search fix (substring matching), enlarged logo, Lead Channels (email).
 - 2026-06: **Admin Lead Forwarding & Distribution System (Phase 1)** shipped (100% tested).
 - 2026-06: **Quote Lead Counter** (agency Leads show "X agencies have already quoted"/"Be the first to quote") and **Report Auto-Flag** ("Under Review" badge on agency profiles at >=3 open reports, stays visible/searchable). Both tested.
 - 2026-06: Lead Contact Reveal, Report Profile, Enquiry Alerts (Resend) shipped (100% tested).

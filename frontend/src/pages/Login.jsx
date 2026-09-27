@@ -104,7 +104,7 @@ export default function Login() {
           </Button>
           <div className="mt-6 flex items-start gap-2 text-xs text-navy-500 bg-navy-50 border border-navy-200 rounded-lg p-3">
             <Lock size={14} className="mt-0.5 shrink-0 text-brand" />
-            <span>New customers get a Customer account automatically. Register your agency after signing in to access the Agency portal.</span>
+            <span>New customers get a Customer account automatically. <Link to="/agency/register" className="text-brand font-semibold hover:underline">Register your agency</Link> to access the Agency portal.</span>
           </div>
           <p className="mt-6 text-xs text-navy-400 text-center">By continuing you agree to our <Link to="/legal/terms" className="underline">Terms</Link> & <Link to="/legal/privacy" className="underline">Privacy Policy</Link>.</p>
         </div>
