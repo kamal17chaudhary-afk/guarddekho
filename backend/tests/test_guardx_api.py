@@ -1,6 +1,8 @@
 """Comprehensive GuardX backend API tests."""
 import os
 import time
+import uuid
+from datetime import datetime, timezone
 import pytest
 import requests
 from conftest import BASE_URL, auth_headers, create_session, _mongo
@@ -125,12 +127,40 @@ class TestCustomer:
 
 
 # ---------------- Quote acceptance -> Contract flow ----------------
+def _provision_quoted_requirement(tok, customer_user_id):
+    """Create a fresh requirement + quotes so the accept flow is repeatable
+    regardless of prior seed/test mutations. Returns (requirement_id)."""
+    payload = {
+        "customer_name": "QA Flow Customer", "mobile": "9876500001", "location": "Mumbai",
+        "pincode": "400001", "security_requirement": "Hotel Security", "num_guards": 6,
+    }
+    r = requests.post(f"{BASE_URL}/api/requirements", json=payload, headers=auth_headers(tok))
+    assert r.status_code == 200, r.text
+    req_id = r.json()["id"]
+    db = _mongo()
+    agencies = list(db.agencies.find({"verified": True}, {"_id": 0}).limit(3))
+    assert len(agencies) >= 1
+    for j, ag in enumerate(agencies):
+        price = ag["price_per_guard_month"] + j * 500
+        db.quotes.insert_one({
+            "id": f"qt_test_{uuid.uuid4().hex[:12]}", "requirement_id": req_id, "agency_id": ag["id"],
+            "agency_name": ag["name"], "agency_rating": ag["rating"], "agency_verified": True,
+            "agency_experience": ag["years_experience"], "available_manpower": ag["total_guards"],
+            "price_per_guard_month": price, "total_monthly": price * 6,
+            "supervisor_included": True, "technology_included": "", "replacement_sla_hours": 24,
+            "contract_terms": "12-month contract, monthly billing.", "message": "QA quote",
+            "status": "SUBMITTED", "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+    db.requirements.update_one({"id": req_id}, {"$set": {"status": "QUOTED"}})
+    return req_id
+
+
 class TestQuoteAcceptanceFlow:
     def test_full_flow(self, demo_customer_session):
         tok = demo_customer_session["token"]
+        req_id = _provision_quoted_requirement(tok, demo_customer_session["user_id"])
         reqs = requests.get(f"{BASE_URL}/api/requirements/mine", headers=auth_headers(tok)).json()
-        # Find one QUOTED (not already CONTRACTED)
-        target = next((r for r in reqs if r["status"] == "QUOTED"), None)
+        target = next((r for r in reqs if r["id"] == req_id and r["status"] == "QUOTED"), None)
         assert target, "No QUOTED requirement found"
         quotes = requests.get(f"{BASE_URL}/api/requirements/{target['id']}/quotes", headers=auth_headers(tok)).json()
         assert len(quotes) >= 1

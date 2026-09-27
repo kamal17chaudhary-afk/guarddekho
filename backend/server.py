@@ -978,9 +978,11 @@ async def verify_agency(agency_id: str, request: Request, user: dict = Depends(r
 @api.get("/admin/documents/pending")
 async def pending_documents(user: dict = Depends(require_roles("admin"))):
     docs = await db.agency_documents.find({"status": {"$in": ["PENDING", "UNDER_REVIEW"]}}, {"_id": 0}).to_list(500)
+    agency_ids = list({d["agency_id"] for d in docs})
+    agencies = {a["id"]: a["name"] for a in await db.agencies.find(
+        {"id": {"$in": agency_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(None)}
     for d in docs:
-        ag = await db.agencies.find_one({"id": d["agency_id"]}, {"_id": 0})
-        d["agency_name"] = ag["name"] if ag else "Unknown"
+        d["agency_name"] = agencies.get(d["agency_id"], "Unknown")
     return docs
 
 
@@ -1004,8 +1006,10 @@ async def admin_contracts(user: dict = Depends(require_roles("admin"))):
 @api.get("/admin/requirements")
 async def admin_requirements(user: dict = Depends(require_roles("admin"))):
     reqs = await db.requirements.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    counts = {doc["_id"]: doc["count"] for doc in await db.quotes.aggregate(
+        [{"$group": {"_id": "$requirement_id", "count": {"$sum": 1}}}]).to_list(None)}
     for r in reqs:
-        r["quote_count"] = await db.quotes.count_documents({"requirement_id": r["id"]})
+        r["quote_count"] = counts.get(r["id"], 0)
     return reqs
 
 

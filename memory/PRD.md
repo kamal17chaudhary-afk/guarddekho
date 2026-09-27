@@ -31,6 +31,9 @@ Registration, agency verification (admin-controlled), requirement posting, agenc
 - ✅ AI matching engine (rule-based + LLM), notifications, audit logs, rich seed data
 - ✅ Backend fully tested (44/44 pytest)
 
+## Changelog
+- 2026-06: Fixed quote-acceptance flow tests to self-seed a QUOTED requirement (now repeatable/idempotent; 44/44 pass). Optimized `/admin/requirements` and `/admin/documents/pending` N+1 queries (aggregation + `$in` batching). Deployment readiness check: PASS, no blockers.
+
 ## Backlog (P1/P2)
 - P1: Razorpay live integration (keys), customer↔agency chat UI (backend messages exist), attendance QR/GPS capture UI, SEO location landing pages
 - P1: OTP login option, rate limiting, document file upload to object storage (currently URL placeholder)
