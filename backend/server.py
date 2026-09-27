@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 import asyncio
 import logging
@@ -329,14 +330,14 @@ async def list_agencies(city: Optional[str] = None, pincode: Optional[str] = Non
     if min_rating:
         query["rating"] = {"$gte": min_rating}
     if category:
-        query["services"] = category
+        query["services"] = {"$elemMatch": {"$regex": re.escape(category.strip()), "$options": "i"}}
     if q:
-        query["name"] = {"$regex": q, "$options": "i"}
+        query["name"] = {"$regex": re.escape(q.strip()), "$options": "i"}
     ags = await db.agencies.find(query, {"_id": 0}).to_list(500)
     if city:
-        cl = city.lower()
-        ags = [a for a in ags if cl == (a.get("head_office", {}).get("city", "").lower())
-               or cl in [s.lower() for s in a.get("service_locations", [])]]
+        cl = city.lower().strip()
+        ags = [a for a in ags if cl in (a.get("head_office", {}).get("city", "").lower())
+               or any(cl in s.lower() for s in a.get("service_locations", []))]
     if pincode:
         ags = [a for a in ags if str(pincode) in [str(p) for p in a.get("service_pincodes", [])]]
     if sort == "rating":
