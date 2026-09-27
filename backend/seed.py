@@ -299,3 +299,103 @@ async def ensure_seed(db):
                         "check_in": "08:02", "check_out": "20:05", "created_at": now_iso(),
                     })
             contract_made = True
+
+
+
+# --------------------------- Editable content ---------------------------
+ABOUT_CONTENT = {
+    "heading": "GuardDekho.com",
+    "tagline": "A technology-driven security services marketplace connecting customers with security agencies near their location.",
+    "intro": [
+        "GuardDekho.com is a technology-driven security services marketplace designed to make it easier for customers to discover and connect with security agencies near their location.",
+        "Finding the right security agency can often be difficult because customers may not know which agencies operate nearby, what services they provide, or how to contact suitable providers.",
+        "GuardDekho.com aims to solve this problem by bringing customers and security agencies together on one easy-to-use digital platform.",
+        "Customers can search for security agencies based on their location and requirements, explore agency profiles and connect with suitable service providers.",
+        "For security agencies, GuardDekho provides a digital marketplace to showcase their services, increase online visibility and connect with potential customers.",
+    ],
+    "vision": "To build a trusted technology-enabled marketplace for discovering and connecting with security service providers across India.",
+    "mission": [
+        "Make security agency discovery simple",
+        "Help customers find agencies near their location",
+        "Help security agencies increase digital visibility",
+        "Make customer-agency communication easier",
+        "Use technology to modernize security service discovery",
+        "Create better opportunities for security agencies to grow their business",
+    ],
+    "founder_name": "Kuldeep Chaudhary",
+    "founder_title": "Founder, GuardDekho.com",
+    "founder_bio": [
+        "Kuldeep Chaudhary is the Founder of GuardDekho.com.",
+        "He is also an Information Technology IETE student and a young startup founder focused on bringing technology and marketplace innovation to the security services industry.",
+        "His vision is to create a platform that provides a better experience for both customers and security agency owners by making it easier to find, connect and grow through technology.",
+    ],
+    "founder_experience": "Approximately 12 years of experience in the marketplace industry, with a business background spanning approximately 30 years in the security guard provider industry.",
+    "founder_vision_statement": "Our vision is to make security service discovery simple, transparent and technology-driven, while helping security agencies connect with more customers and grow their businesses.",
+    "customer_benefits": [
+        "Find security agencies near your location",
+        "Explore agency information",
+        "Submit security requirements",
+        "Connect with suitable agencies",
+        "Save time searching through offline sources",
+    ],
+    "agency_benefits": [
+        "Create a digital business presence",
+        "Showcase security services",
+        "Reach potential customers",
+        "Increase local visibility",
+        "Generate business enquiries",
+        "Grow through technology",
+    ],
+    "verification_note": "Verified agencies/profiles are identified according to GuardDekho's applicable verification process.",
+    "cta_heading": "Ready to get started with GuardDekho?",
+    "cta_text": "Discover security agencies near you, or list your agency to reach more customers.",
+}
+
+CONTACT_CONTENT = {
+    "company_name": "GuardDekho.com",
+    "operated_by": "Operated by Vent Cure Hospitality LLP",
+    "intro": "Have a security requirement? Looking for a security agency near you? GuardDekho.com helps customers discover and connect with security service providers.",
+    "email": "ventcure2025@gmail.com",
+    "phone": "+91 98983 52170",
+    "whatsapp": "+91 98983 52170",
+    "address": "215/Loha Bhavan, Near Old High Court, Income Tax, Navrangpura, Ashram Road, Ahmedabad - 380013",
+    "form_enabled": True,
+    "social": {"facebook": "", "instagram": "", "linkedin": "", "twitter": ""},
+}
+
+FAQ_SEED = [
+    ("customer", "What is GuardDekho.com?", "GuardDekho.com is a technology-enabled marketplace that helps customers discover and connect with security agencies and security service providers based on location and requirements."),
+    ("customer", "Can I find security agencies near my location?", "Yes. GuardDekho is designed to help users discover agencies operating in their required location."),
+    ("customer", "What type of security services can I find?", "Depending on availability, users may find agencies providing security guards and related security services for homes, societies, offices, factories, warehouses, hotels, commercial properties, events and other requirements."),
+    ("customer", "How can I contact a security agency?", "Open an agency profile and use the available contact or enquiry option to connect with the agency."),
+    ("customer", "Are all agencies verified?", "Only agencies that have completed the applicable GuardDekho verification process are displayed with a \"Verified\" status."),
+    ("customer", "Does GuardDekho directly provide security guards?", "GuardDekho is primarily a marketplace connecting customers with independent security agencies. The actual deployment of guards is handled by the respective service provider unless a specific GuardDekho service states otherwise."),
+    ("customer", "Can I request security guards for my society?", "Yes, customers can submit their security requirements for residential societies and other properties, subject to service availability in their location."),
+    ("customer", "Can businesses use GuardDekho?", "Yes. Businesses, offices, factories, warehouses, hotels, commercial properties and other organizations can use the platform to discover security service providers."),
+    ("customer", "How is the security service price decided?", "Pricing is generally determined by the individual security agency based on factors such as number of guards, working hours, location, shifts, requirements and applicable commercial/statutory costs."),
+    ("customer", "Does GuardDekho guarantee a particular agency or security guard?", "GuardDekho facilitates discovery and connection. Customers should review the agency's information, verification status and service terms before finalizing an agreement."),
+    ("customer", "How can I report incorrect information?", "You can report incorrect, misleading or outdated information on an agency profile using the report option, and our team will review it."),
+    ("agency", "Why should my agency join GuardDekho?", "GuardDekho provides security agencies with a digital marketplace to showcase their services and connect with potential customers."),
+    ("agency", "Can I register my security agency?", "Yes. Security agencies can register on the platform subject to GuardDekho's registration and verification requirements."),
+    ("agency", "Can I display my service locations?", "Yes. Agency profiles allow agencies to specify their operating locations."),
+    ("agency", "Can I receive customer enquiries?", "Yes, registered agencies can receive customer enquiries through the marketplace functionality available to them."),
+    ("agency", "Does GuardDekho guarantee leads?", "No. Registration or marketplace visibility does not guarantee enquiries or business. Lead opportunities may depend on customer demand, location, service offering and profile information."),
+    ("agency", "How can my agency become verified?", "The agency must complete GuardDekho's applicable verification process and provide the required information/documents. The GuardDekho team can then review the submission."),
+]
+
+
+async def ensure_content(db):
+    """Idempotent: seed editable About/Contact content and FAQs if missing."""
+    if not await db.content.find_one({"id": "about"}):
+        await db.content.insert_one({
+            "id": "about", "draft": ABOUT_CONTENT, "published": ABOUT_CONTENT,
+            "has_draft": False, "updated_at": now_iso(),
+        })
+    if not await db.content.find_one({"id": "contact"}):
+        await db.content.insert_one({"id": "contact", **CONTACT_CONTENT, "updated_at": now_iso()})
+    if await db.faqs.count_documents({}) == 0:
+        for order, (cat, q, a) in enumerate(FAQ_SEED):
+            await db.faqs.insert_one({
+                "id": _id("faq"), "category": cat, "question": q, "answer": a,
+                "order": order, "enabled": True, "created_at": now_iso(),
+            })

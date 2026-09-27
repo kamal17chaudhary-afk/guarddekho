@@ -1034,6 +1034,158 @@ async def pricing():
             "commission_pct": (cfg or {}).get("commission_pct", 5)}
 
 
+# ----------------------------- Content: About / Contact / FAQ -----------------------------
+@api.get("/content/about")
+async def public_about():
+    doc = await db.content.find_one({"id": "about"}, {"_id": 0})
+    return (doc or {}).get("published", {})
+
+
+@api.get("/content/contact")
+async def public_contact():
+    doc = await db.content.find_one({"id": "contact"}, {"_id": 0})
+    if doc:
+        doc.pop("id", None)
+        doc.pop("updated_at", None)
+    return doc or {}
+
+
+@api.get("/faqs")
+async def public_faqs():
+    items = await db.faqs.find({"enabled": True}, {"_id": 0}).sort("order", 1).to_list(500)
+    return items
+
+
+class EnquiryIn(BaseModel):
+    name: str
+    mobile: str
+    email: Optional[str] = ""
+    city: Optional[str] = ""
+    user_type: Optional[str] = "Customer"
+    requirement: Optional[str] = ""
+    message: Optional[str] = ""
+
+
+@api.post("/enquiries")
+async def submit_enquiry(body: EnquiryIn):
+    if not body.name.strip() or not body.mobile.strip():
+        raise HTTPException(status_code=400, detail="Name and mobile number are required")
+    doc = {
+        "id": uid("enq"), "name": body.name.strip(), "mobile": body.mobile.strip(),
+        "email": (body.email or "").strip(), "city": (body.city or "").strip(),
+        "user_type": body.user_type or "Customer", "requirement": (body.requirement or "").strip(),
+        "message": (body.message or "").strip(), "status": "NEW", "created_at": now_iso(),
+    }
+    await db.enquiries.insert_one(doc)
+    return {"ok": True, "message": "Thank you. Your enquiry has been submitted successfully. Our team will contact you shortly."}
+
+
+# ----- Admin: About -----
+@api.get("/admin/content/about")
+async def admin_get_about(user: dict = Depends(require_roles("admin"))):
+    doc = await db.content.find_one({"id": "about"}, {"_id": 0})
+    return doc or {}
+
+
+@api.put("/admin/content/about")
+async def admin_save_about_draft(request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    await db.content.update_one({"id": "about"},
+                                {"$set": {"draft": body, "has_draft": True, "updated_at": now_iso()}}, upsert=True)
+    await audit(user["user_id"], "save_draft", "content", {"id": "about"})
+    return await db.content.find_one({"id": "about"}, {"_id": 0})
+
+
+@api.post("/admin/content/about/publish")
+async def admin_publish_about(user: dict = Depends(require_roles("admin"))):
+    doc = await db.content.find_one({"id": "about"}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="About content not found")
+    await db.content.update_one({"id": "about"},
+                                {"$set": {"published": doc.get("draft", doc.get("published", {})),
+                                          "has_draft": False, "updated_at": now_iso()}})
+    await audit(user["user_id"], "publish", "content", {"id": "about"})
+    return await db.content.find_one({"id": "about"}, {"_id": 0})
+
+
+# ----- Admin: Contact -----
+@api.get("/admin/content/contact")
+async def admin_get_contact(user: dict = Depends(require_roles("admin"))):
+    doc = await db.content.find_one({"id": "contact"}, {"_id": 0})
+    return doc or {}
+
+
+@api.put("/admin/content/contact")
+async def admin_save_contact(request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    body["id"] = "contact"
+    body["updated_at"] = now_iso()
+    await db.content.update_one({"id": "contact"}, {"$set": body}, upsert=True)
+    await audit(user["user_id"], "update", "content", {"id": "contact"})
+    return await db.content.find_one({"id": "contact"}, {"_id": 0})
+
+
+# ----- Admin: FAQs -----
+@api.get("/admin/faqs")
+async def admin_list_faqs(user: dict = Depends(require_roles("admin"))):
+    return await db.faqs.find({}, {"_id": 0}).sort("order", 1).to_list(500)
+
+
+class FaqIn(BaseModel):
+    category: str = "customer"
+    question: str
+    answer: str
+    enabled: bool = True
+
+
+@api.post("/admin/faqs")
+async def admin_create_faq(body: FaqIn, user: dict = Depends(require_roles("admin"))):
+    if body.category not in ("customer", "agency"):
+        raise HTTPException(status_code=400, detail="category must be 'customer' or 'agency'")
+    last = await db.faqs.find({}, {"order": 1}).sort("order", -1).to_list(1)
+    order = (last[0]["order"] + 1) if last else 0
+    doc = {"id": uid("faq"), "category": body.category, "question": body.question.strip(),
+           "answer": body.answer.strip(), "order": order, "enabled": body.enabled, "created_at": now_iso()}
+    await db.faqs.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.put("/admin/faqs/{faq_id}")
+async def admin_update_faq(faq_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    allowed = {k: v for k, v in body.items() if k in ("category", "question", "answer", "enabled", "order")}
+    await db.faqs.update_one({"id": faq_id}, {"$set": allowed})
+    return await db.faqs.find_one({"id": faq_id}, {"_id": 0})
+
+
+@api.delete("/admin/faqs/{faq_id}")
+async def admin_delete_faq(faq_id: str, user: dict = Depends(require_roles("admin"))):
+    await db.faqs.delete_one({"id": faq_id})
+    return {"ok": True}
+
+
+@api.post("/admin/faqs/reorder")
+async def admin_reorder_faqs(request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    for item in body.get("order", []):
+        await db.faqs.update_one({"id": item["id"]}, {"$set": {"order": item["order"]}})
+    return {"ok": True}
+
+
+# ----- Admin: Enquiries -----
+@api.get("/admin/enquiries")
+async def admin_list_enquiries(user: dict = Depends(require_roles("admin"))):
+    return await db.enquiries.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+
+
+@api.put("/admin/enquiries/{enq_id}")
+async def admin_update_enquiry(enq_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    await db.enquiries.update_one({"id": enq_id}, {"$set": {"status": body.get("status", "NEW")}})
+    return {"ok": True}
+
+
 @api.get("/")
 async def root():
     return {"message": "GuardDekho API", "status": "ok"}
@@ -1075,6 +1227,7 @@ async def ensure_admin():
 @app.on_event("startup")
 async def startup():
     await seed_module.ensure_seed(db)
+    await seed_module.ensure_content(db)
     await ensure_admin()
     logger.info("GuardDekho startup complete")
 

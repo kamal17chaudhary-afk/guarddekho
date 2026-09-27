@@ -1,11 +1,14 @@
 import { useParams } from "react-router-dom";
 import { Link, useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { FileText, GitCompare, Handshake, TrendingUp, ShieldCheck, Building2, Users, Cctv, Mail, Phone, MapPin, Wallet, GraduationCap, BadgeCheck } from "lucide-react";
+import { FileText, GitCompare, Handshake, TrendingUp, ShieldCheck, Building2, Users, Cctv, Mail, Phone, MapPin, Wallet, GraduationCap, BadgeCheck, Target, Rocket, CheckCircle2, Quote, MessageCircle, Search } from "lucide-react";
+import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 function Hero({ eyebrow, title, sub }) {
@@ -121,66 +124,240 @@ export function ForBusinesses() {
 }
 
 export function About() {
+  const [c, setC] = useState(null);
+  useEffect(() => { api.get("/content/about").then((r) => setC(r.data)).catch(() => setC({})); }, []);
+  if (!c) return <div className="min-h-[60vh]"><Hero eyebrow="About GuardDekho" title="About GuardDekho.com" /></div>;
+  const intro = c.intro || [];
+  const founderBio = c.founder_bio || [];
+
   return (
-    <div>
-      <Hero eyebrow="About GuardDekho" title="India's verified security services marketplace" sub="We connect customers with verified security agencies, guards and technology providers — positioning security as a technology-driven, managed service." />
-      <section className="max-w-4xl mx-auto px-6 py-16 space-y-6 text-navy-700 leading-relaxed">
-        <p>GuardDekho is a technology marketplace and security-management platform, not a manpower supplier. We bring transparency, compliance and accountability to a fragmented industry.</p>
-        <p>Customers post requirements, compare verified quotations, sign digital contracts and manage attendance, replacements, incidents and payments from a single dashboard. Agencies get qualified leads, management tools and faster payouts.</p>
-        <p>Verification status is controlled by our platform team — an agency is never marked legally verified merely because documents were uploaded.</p>
+    <div data-testid="about-page">
+      <Hero eyebrow="About GuardDekho" title={c.heading || "GuardDekho.com"} sub={c.tagline} />
+
+      <section className="max-w-5xl mx-auto px-6 py-14">
+        <div className="grid md:grid-cols-2 gap-4">
+          {intro.map((p, i) => (
+            <div key={i} className="card-lift bg-white border border-navy-200 rounded-xl p-6 text-navy-700 leading-relaxed" data-testid={`about-intro-${i}`}>{p}</div>
+          ))}
+        </div>
+      </section>
+
+      <section className="bg-navy-50 border-y border-navy-200">
+        <div className="max-w-5xl mx-auto px-6 py-14 grid md:grid-cols-2 gap-6">
+          <div className="bg-white border border-navy-200 rounded-2xl p-8" data-testid="about-vision">
+            <div className="w-12 h-12 rounded-xl bg-brand text-white flex items-center justify-center"><Target size={22} /></div>
+            <h2 className="mt-4 font-heading text-2xl font-bold text-navy-900">Our Vision</h2>
+            <p className="mt-3 text-navy-600 leading-relaxed">{c.vision}</p>
+          </div>
+          <div className="bg-white border border-navy-200 rounded-2xl p-8" data-testid="about-mission">
+            <div className="w-12 h-12 rounded-xl bg-navy-900 text-white flex items-center justify-center"><Rocket size={22} /></div>
+            <h2 className="mt-4 font-heading text-2xl font-bold text-navy-900">Our Mission</h2>
+            <ul className="mt-4 space-y-2.5">
+              {(c.mission || []).map((m, i) => (
+                <li key={i} className="flex gap-2.5 text-navy-700"><CheckCircle2 size={18} className="text-brand shrink-0 mt-0.5" /><span>{m}</span></li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section className="max-w-5xl mx-auto px-6 py-16">
+        <span className="brand-label text-brand">Leadership</span>
+        <h2 className="mt-2 font-heading text-2xl sm:text-3xl font-bold text-navy-900">Founder</h2>
+        <div className="mt-6 grid md:grid-cols-3 gap-6">
+          <div className="bg-navy-900 text-white rounded-2xl p-8 flex flex-col items-start" data-testid="about-founder">
+            <div className="w-16 h-16 rounded-2xl bg-brand flex items-center justify-center font-heading text-2xl font-extrabold">
+              {(c.founder_name || "K").split(" ").map((w) => w[0]).slice(0, 2).join("")}
+            </div>
+            <h3 className="mt-4 font-heading text-xl font-bold">{c.founder_name}</h3>
+            <p className="text-brand text-sm font-medium">{c.founder_title}</p>
+            <p className="mt-4 text-navy-300 text-sm leading-relaxed">{c.founder_experience}</p>
+          </div>
+          <div className="md:col-span-2 space-y-4">
+            {founderBio.map((p, i) => <p key={i} className="text-navy-700 leading-relaxed">{p}</p>)}
+            {c.founder_vision_statement && (
+              <blockquote className="mt-4 border-l-4 border-brand bg-brand-50 rounded-r-xl p-5 text-navy-800 italic" data-testid="about-founder-quote">
+                <Quote size={18} className="text-brand mb-2" />“{c.founder_vision_statement}”
+              </blockquote>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-navy-50 border-y border-navy-200">
+        <div className="max-w-6xl mx-auto px-6 py-16">
+          <div className="text-center">
+            <span className="brand-label text-brand">Why GuardDekho?</span>
+            <h2 className="mt-2 font-heading text-2xl sm:text-3xl font-bold text-navy-900">Built for customers and agencies</h2>
+          </div>
+          <div className="mt-8 grid md:grid-cols-2 gap-6">
+            <div className="bg-white border border-navy-200 rounded-2xl p-8" data-testid="about-customer-benefits">
+              <div className="flex items-center gap-2"><Users className="text-brand" size={20} /><h3 className="font-heading text-lg font-bold text-navy-900">For Customers</h3></div>
+              <ul className="mt-4 space-y-2.5">
+                {(c.customer_benefits || []).map((b, i) => (
+                  <li key={i} className="flex gap-2.5 text-navy-700"><CheckCircle2 size={18} className="text-emerald-500 shrink-0 mt-0.5" /><span>{b}</span></li>
+                ))}
+              </ul>
+            </div>
+            <div className="bg-white border border-navy-200 rounded-2xl p-8" data-testid="about-agency-benefits">
+              <div className="flex items-center gap-2"><Building2 className="text-brand" size={20} /><h3 className="font-heading text-lg font-bold text-navy-900">For Security Agencies</h3></div>
+              <ul className="mt-4 space-y-2.5">
+                {(c.agency_benefits || []).map((b, i) => (
+                  <li key={i} className="flex gap-2.5 text-navy-700"><CheckCircle2 size={18} className="text-emerald-500 shrink-0 mt-0.5" /><span>{b}</span></li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {c.verification_note && (
+        <section className="max-w-4xl mx-auto px-6 py-10">
+          <div className="flex gap-3 rounded-xl border border-navy-200 bg-white p-5 text-sm text-navy-600" data-testid="about-verification-note">
+            <ShieldCheck className="text-brand shrink-0" size={20} />
+            <p>{c.verification_note}</p>
+          </div>
+        </section>
+      )}
+
+      <section className="max-w-5xl mx-auto px-6 pb-16">
+        <div className="rounded-2xl bg-brand p-10 text-center">
+          <h2 className="font-heading text-2xl sm:text-3xl font-bold text-white">{c.cta_heading || "Ready to get started with GuardDekho?"}</h2>
+          {c.cta_text && <p className="mt-2 text-white/90">{c.cta_text}</p>}
+          <div className="mt-6 flex flex-wrap gap-3 justify-center">
+            <Link to="/agencies"><Button className="bg-white text-brand hover:bg-navy-900 hover:text-white h-11 px-7 font-semibold" data-testid="about-cta-find">Find Security Agency</Button></Link>
+            <Link to="/post-requirement"><Button className="bg-navy-900 text-white hover:bg-navy-800 h-11 px-7 font-semibold" data-testid="about-cta-post">Post Your Requirement</Button></Link>
+            <Link to="/login"><Button variant="outline" className="border-white text-white hover:bg-white hover:text-brand h-11 px-7 font-semibold bg-transparent" data-testid="about-cta-register">Register Your Agency</Button></Link>
+          </div>
+        </div>
       </section>
     </div>
   );
 }
 
 export function Contact() {
-  const [form, setForm] = useState({ name: "", email: "", message: "" });
+  const [c, setC] = useState(null);
+  const [form, setForm] = useState({ name: "", mobile: "", email: "", city: "", user_type: "Customer", requirement: "", message: "" });
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => { api.get("/content/contact").then((r) => setC(r.data)).catch(() => setC({})); }, []);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const r = await api.post("/enquiries", form);
+      setDone(true);
+      toast.success(r.data.message);
+      setForm({ name: "", mobile: "", email: "", city: "", user_type: "Customer", requirement: "", message: "" });
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Could not submit enquiry. Please try again.");
+    } finally { setSubmitting(false); }
+  };
+
+  if (!c) return <div className="min-h-[60vh]"><Hero eyebrow="Contact" title="Contact GuardDekho" /></div>;
+
   return (
-    <div>
-      <Hero eyebrow="Contact" title="Get in touch with our team" />
-      <section className="max-w-5xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-10">
-        <div className="space-y-5">
-          <div>
-            <p className="font-heading font-semibold text-navy-900">Vent Cure Hospitality LLP</p>
-            <p className="text-sm text-navy-500">Operating GuardDekho — India's Verified Security Marketplace</p>
+    <div data-testid="contact-page">
+      <Hero eyebrow="Contact" title="Contact GuardDekho" sub={c.intro} />
+      <section className="max-w-6xl mx-auto px-6 py-14 grid lg:grid-cols-5 gap-8">
+        <div className="lg:col-span-2 space-y-4">
+          <div className="bg-navy-900 text-white rounded-2xl p-7">
+            <p className="font-heading font-bold text-lg">{c.company_name || "GuardDekho.com"}</p>
+            {c.operated_by && <p className="text-navy-300 text-sm mt-0.5">{c.operated_by}</p>}
+            <div className="mt-6 space-y-4 text-sm">
+              {c.email && <a href={`mailto:${c.email}`} className="flex items-center gap-3 hover:text-brand transition-colors" data-testid="contact-email-link"><span className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center"><Mail size={16} /></span>{c.email}</a>}
+              {c.phone && <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="flex items-center gap-3 hover:text-brand transition-colors" data-testid="contact-phone-link"><span className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center"><Phone size={16} /></span>{c.phone}</a>}
+              {c.whatsapp && <a href={`https://wa.me/${c.whatsapp.replace(/[^0-9]/g, "")}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 hover:text-brand transition-colors" data-testid="contact-whatsapp-link"><span className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center"><MessageCircle size={16} /></span>WhatsApp</a>}
+              {c.address && <div className="flex items-start gap-3"><span className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center shrink-0"><MapPin size={16} /></span><span className="text-navy-200 leading-relaxed">{c.address}</span></div>}
+            </div>
           </div>
-          <div className="flex items-start gap-3 text-navy-700"><MapPin className="text-brand mt-0.5 shrink-0" size={20} /> 215/Loha Bhavan, Near Old High Court, Income Tax, Navrangpura, Ashram Road, Ahmedabad - 380013</div>
-          <div className="flex items-center gap-3 text-navy-700"><Mail className="text-brand" size={20} /> support@guarddekho.com</div>
-          <div className="flex items-center gap-3 text-navy-700"><Phone className="text-brand" size={20} /> 1800-000-GUARD</div>
-          <div className="text-sm text-navy-500 border-t border-navy-200 pt-4"><span className="font-semibold text-navy-700">GSTIN:</span> <span className="font-mono">24ABAFV4369A2ZE</span></div>
+          <div className="grid gap-2.5">
+            <Link to="/agencies"><Button className="w-full bg-brand hover:bg-brand-600 h-11" data-testid="contact-cta-find">Find Security Agency</Button></Link>
+            <Link to="/post-requirement"><Button variant="outline" className="w-full border-navy-300 h-11" data-testid="contact-cta-post">Post Your Requirement</Button></Link>
+            <Link to="/login"><Button variant="outline" className="w-full border-navy-300 h-11" data-testid="contact-cta-register">Register Your Agency</Button></Link>
+          </div>
         </div>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); toast.success("Message sent! Our team will reach out shortly."); setForm({ name: "", email: "", message: "" }); }}>
-          <Input placeholder="Your name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required data-testid="contact-name" />
-          <Input placeholder="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required data-testid="contact-email" />
-          <Textarea placeholder="How can we help?" rows={5} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required data-testid="contact-message" />
-          <Button type="submit" className="bg-navy-900 hover:bg-navy-800 w-full h-11" data-testid="contact-submit">Send message</Button>
-        </form>
+
+        <div className="lg:col-span-3">
+          {c.form_enabled === false ? (
+            <div className="bg-white border border-navy-200 rounded-2xl p-8 text-navy-600">The enquiry form is currently unavailable. Please reach us via email or phone.</div>
+          ) : done ? (
+            <div className="bg-white border border-emerald-200 rounded-2xl p-10 text-center" data-testid="contact-success">
+              <CheckCircle2 className="mx-auto text-emerald-500" size={40} />
+              <h3 className="mt-4 font-heading text-xl font-bold text-navy-900">Enquiry submitted</h3>
+              <p className="mt-2 text-navy-600">Thank you. Your enquiry has been submitted successfully. Our team will contact you shortly.</p>
+              <Button className="mt-6 bg-navy-900 hover:bg-navy-800" onClick={() => setDone(false)} data-testid="contact-another">Submit another enquiry</Button>
+            </div>
+          ) : (
+            <form className="bg-white border border-navy-200 rounded-2xl p-6 sm:p-8 space-y-4" onSubmit={submit} data-testid="contact-form">
+              <h3 className="font-heading text-lg font-bold text-navy-900">Submit an Enquiry</h3>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div><Label className="text-xs">Full Name *</Label><Input className="mt-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required data-testid="enquiry-name" /></div>
+                <div><Label className="text-xs">Mobile Number *</Label><Input className="mt-1" value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} required data-testid="enquiry-mobile" /></div>
+                <div><Label className="text-xs">Email Address</Label><Input type="email" className="mt-1" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="enquiry-email" /></div>
+                <div><Label className="text-xs">City / Location</Label><Input className="mt-1" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} data-testid="enquiry-city" /></div>
+              </div>
+              <div>
+                <Label className="text-xs">User Type</Label>
+                <Select value={form.user_type} onValueChange={(v) => setForm({ ...form, user_type: v })}>
+                  <SelectTrigger className="mt-1" data-testid="enquiry-usertype"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["Customer", "Security Agency", "Business", "Other"].map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div><Label className="text-xs">Requirement</Label><Input className="mt-1" placeholder="e.g. 5 guards for a hotel in Mumbai" value={form.requirement} onChange={(e) => setForm({ ...form, requirement: e.target.value })} data-testid="enquiry-requirement" /></div>
+              <div><Label className="text-xs">Message</Label><Textarea rows={4} className="mt-1" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} data-testid="enquiry-message" /></div>
+              <Button type="submit" disabled={submitting} className="bg-brand hover:bg-brand-600 w-full h-11" data-testid="enquiry-submit">{submitting ? "Submitting…" : "Submit Enquiry"}</Button>
+            </form>
+          )}
+        </div>
       </section>
     </div>
   );
 }
 
 export function FAQ() {
-  const faqs = [
-    ["What is GuardDekho?", "GuardDekho is India's verified security services marketplace connecting customers with security agencies, guards and technology providers."],
-    ["How are agencies verified?", "Agencies submit compliance documents (PSARA, GST, registration, KYC). Our platform team reviews them before granting the Verified badge. Uploading documents alone does not make an agency verified."],
-    ["Is it free for customers?", "Yes. Posting requirements and comparing quotations is free for customers. Agencies pay via subscriptions, commissions and lead fees."],
-    ["How do payments work?", "Invoices are raised against contracts and paid online. GuardDekho deducts a platform commission and pays out the balance to the agency."],
-    ["What if a guard is absent?", "Use Emergency Replacement to request a replacement guard. Eligible agencies respond with an ETA."],
-    ["Which cities are covered?", "We operate across major Indian cities including Ahmedabad, Mumbai, Delhi, Bangalore, Pune, Surat, Hyderabad and more."],
+  const [faqs, setFaqs] = useState([]);
+  const [query, setQuery] = useState("");
+  useEffect(() => { api.get("/faqs").then((r) => setFaqs(r.data)).catch(() => setFaqs([])); }, []);
+
+  const q = query.trim().toLowerCase();
+  const match = (f) => !q || f.question.toLowerCase().includes(q) || f.answer.toLowerCase().includes(q);
+  const groups = [
+    ["customer", "Customer FAQs", Users],
+    ["agency", "Security Agency FAQs", Building2],
   ];
+
   return (
-    <div>
-      <Hero eyebrow="FAQ" title="Frequently asked questions" />
-      <section className="max-w-3xl mx-auto px-6 py-16">
-        <Accordion type="single" collapsible className="space-y-3">
-          {faqs.map(([q, a], i) => (
-            <AccordionItem key={q} value={`i${i}`} className="bg-white border border-navy-200 rounded-xl px-5" data-testid={`faq-${i}`}>
-              <AccordionTrigger className="font-heading font-semibold text-navy-900 hover:no-underline">{q}</AccordionTrigger>
-              <AccordionContent className="text-navy-600">{a}</AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+    <div data-testid="faq-page">
+      <Hero eyebrow="FAQ" title="Frequently asked questions" sub="Answers for customers and security agencies using GuardDekho.com." />
+      <section className="max-w-3xl mx-auto px-6 py-14">
+        <div className="relative mb-8">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-navy-400" size={18} />
+          <Input className="pl-11 h-12" placeholder="Search FAQs…" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="faq-search" />
+        </div>
+        {groups.map(([cat, title, Icon]) => {
+          const items = faqs.filter((f) => f.category === cat && match(f));
+          if (!items.length) return null;
+          return (
+            <div key={cat} className="mb-10" data-testid={`faq-group-${cat}`}>
+              <div className="flex items-center gap-2 mb-4"><Icon size={20} className="text-brand" /><h2 className="font-heading text-xl font-bold text-navy-900">{title}</h2></div>
+              <Accordion type="single" collapsible className="space-y-3">
+                {items.map((f) => (
+                  <AccordionItem key={f.id} value={f.id} className="bg-white border border-navy-200 rounded-xl px-5" data-testid={`faq-item-${f.id}`}>
+                    <AccordionTrigger className="font-heading font-semibold text-navy-900 hover:no-underline text-left">{f.question}</AccordionTrigger>
+                    <AccordionContent className="text-navy-600 leading-relaxed">{f.answer}</AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            </div>
+          );
+        })}
+        {faqs.filter(match).length === 0 && (
+          <div className="text-center py-12 text-navy-500" data-testid="faq-empty">No FAQs match “{query}”.</div>
+        )}
       </section>
     </div>
   );
