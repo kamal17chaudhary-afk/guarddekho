@@ -9,7 +9,7 @@ from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 
 import httpx
-from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends, Cookie, Header
+from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends, Cookie, Header, UploadFile, File, Query
 from starlette.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pymongo import ReturnDocument
@@ -18,6 +18,7 @@ from db import db, now_iso, now_dt, ADMIN_EMAIL
 from ai import rank_agencies, llm_recommendation, DEFAULT_WEIGHTS
 import seed as seed_module
 from email_service import send_enquiry_alert, send_lead_forward_email
+import storage
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("guarddekho")
@@ -861,9 +862,21 @@ class AgencyIn(BaseModel):
     logo: Optional[str] = ""
     description: Optional[str] = ""
     established_year: Optional[int] = 2015
+    owner_name: Optional[str] = ""
+    contact_person: Optional[str] = ""
+    mobile: Optional[str] = ""
+    email: Optional[str] = ""
+    business_type: Optional[str] = ""
+    registration_number: Optional[str] = ""
+    license_validity: Optional[str] = ""
     head_office: dict = {}
+    district: Optional[str] = ""
+    pincode: Optional[str] = ""
     service_locations: List[str] = []
     service_pincodes: List[str] = []
+    service_states: List[str] = []
+    service_cities: List[str] = []
+    service_districts: List[str] = []
     psara_number: Optional[str] = ""
     gst_number: Optional[str] = ""
     pan: Optional[str] = ""
@@ -873,6 +886,12 @@ class AgencyIn(BaseModel):
     training_standards: Optional[str] = ""
     insurance: Optional[str] = ""
     years_experience: Optional[int] = 0
+    male_guards: Optional[int] = 0
+    female_guards: Optional[int] = 0
+    supervisors: Optional[int] = 0
+    bouncers: Optional[int] = 0
+    armed_personnel: Optional[int] = 0
+    available_guards: Optional[int] = 0
     price_per_guard_month: Optional[float] = 15000
     replacement_sla_hours: Optional[int] = 24
     response_time_mins: Optional[int] = 60
@@ -883,10 +902,11 @@ async def register_agency(body: AgencyIn, user: dict = Depends(get_current_user)
     if await get_my_agency(user):
         raise HTTPException(status_code=400, detail="You already have an agency profile")
     doc = body.model_dump()
+    total = doc.get("available_guards") or (doc.get("male_guards", 0) + doc.get("female_guards", 0))
     doc.update({"id": uid("ag"), "owner_user_id": user["user_id"],
                 "verification_status": "PENDING", "verified": False,
                 "psara_status": "PENDING", "gst_verified": False,
-                "total_guards": 0, "rating": 0, "contracts_completed": 0,
+                "total_guards": total, "rating": 0, "contracts_completed": 0,
                 "response_rate": 90, "subscription_plan": "FREE", "featured": False,
                 "management_team": [], "client_categories": [], "created_at": now_iso()})
     await db.agencies.insert_one(doc)
@@ -921,6 +941,8 @@ async def update_my_agency(body: AgencyIn, user: dict = Depends(require_roles("a
 class DocIn(BaseModel):
     doc_type: str
     file_url: str
+    file_path: Optional[str] = ""
+    original_filename: Optional[str] = ""
     expiry_date: Optional[str] = ""
 
 
@@ -928,12 +950,20 @@ class DocIn(BaseModel):
 async def upload_document(body: DocIn, user: dict = Depends(require_roles("agency"))):
     ag = await get_my_agency(user)
     doc = {"id": uid("doc"), "agency_id": ag["id"], "doc_type": body.doc_type,
-           "file_url": body.file_url, "expiry_date": body.expiry_date,
-           "status": "PENDING", "uploaded_at": now_iso()}
+           "file_url": body.file_url, "file_path": body.file_path,
+           "original_filename": body.original_filename, "expiry_date": body.expiry_date,
+           "status": "PENDING", "is_deleted": False, "uploaded_at": now_iso()}
     await db.agency_documents.insert_one(doc)
     await db.agencies.update_one({"id": ag["id"]}, {"$set": {"verification_status": "UNDER_REVIEW"}})
     doc.pop("_id", None)
     return doc
+
+
+@api.delete("/agencies/documents/{doc_id}")
+async def delete_document(doc_id: str, user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    await db.agency_documents.update_one({"id": doc_id, "agency_id": ag["id"]}, {"$set": {"is_deleted": True}})
+    return {"ok": True}
 
 
 @api.get("/agencies/documents/mine")
@@ -941,7 +971,43 @@ async def my_documents(user: dict = Depends(require_roles("agency"))):
     ag = await get_my_agency(user)
     if not ag:
         return []
-    return await db.agency_documents.find({"agency_id": ag["id"]}, {"_id": 0}).to_list(100)
+    return await db.agency_documents.find({"agency_id": ag["id"], "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(100)
+
+
+@api.post("/uploads")
+async def upload_file(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+    ext = (file.filename.rsplit(".", 1)[-1] if "." in (file.filename or "") else "bin").lower()
+    if ext not in storage.MIME_TYPES:
+        raise HTTPException(status_code=400, detail="Unsupported file type. Use PNG, JPG, WEBP or PDF.")
+    data = await file.read()
+    if len(data) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File too large (max 8MB)")
+    ctype = file.content_type or storage.MIME_TYPES.get(ext, "application/octet-stream")
+    path = f"{storage.APP_NAME}/agency/{user['user_id']}/{uuid.uuid4().hex}.{ext}"
+    try:
+        result = storage.put_object(path, data, ctype)
+    except Exception as e:
+        logger.error(f"Upload failed: {e}")
+        raise HTTPException(status_code=502, detail="Upload failed, please try again")
+    stored = result.get("path", path)
+    rec = {"id": uid("file"), "storage_path": stored, "original_filename": file.filename,
+           "content_type": ctype, "size": result.get("size", len(data)),
+           "owner_user_id": user["user_id"], "is_deleted": False, "created_at": now_iso()}
+    await db.files.insert_one(rec)
+    return {"id": rec["id"], "path": stored, "url": f"/api/files/{stored}",
+            "original_filename": file.filename, "content_type": ctype}
+
+
+@api.get("/files/{path:path}")
+async def serve_file(path: str):
+    rec = await db.files.find_one({"storage_path": path}, {"_id": 0})
+    if not rec:
+        raise HTTPException(status_code=404, detail="File not found")
+    try:
+        content, ctype = storage.get_object(path)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
+    return Response(content=content, media_type=rec.get("content_type", ctype))
 
 
 @api.get("/leads")
@@ -1709,6 +1775,11 @@ async def startup():
     await seed_module.ensure_content(db)
     await ensure_lead_fields()
     await ensure_admin()
+    try:
+        storage.init_storage()
+        logger.info("Object storage initialized")
+    except Exception as e:
+        logger.error(f"Storage init failed (uploads may not work): {e}")
     logger.info("GuardDekho startup complete")
 
 

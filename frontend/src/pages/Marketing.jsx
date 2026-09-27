@@ -92,7 +92,7 @@ export function ForAgencies() {
         <div className="mt-12 rounded-2xl bg-brand p-10 text-center">
           <h2 className="font-heading text-3xl font-bold text-white">Register your agency today</h2>
           <p className="mt-2 text-white/90">Sign in with Google, create your company profile and start receiving leads.</p>
-          <Link to="/login"><Button className="mt-6 bg-white text-brand hover:bg-navy-900 hover:text-white h-12 px-8 font-semibold" data-testid="agency-register-cta">Register as Agency</Button></Link>
+          <Link to="/agency/register"><Button className="mt-6 bg-white text-brand hover:bg-navy-900 hover:text-white h-12 px-8 font-semibold" data-testid="agency-register-cta">Register as Agency</Button></Link>
         </div>
       </section>
     </div>
@@ -227,7 +227,7 @@ export function About() {
           <div className="mt-6 flex flex-wrap gap-3 justify-center">
             <Link to="/agencies"><Button className="bg-white text-brand hover:bg-navy-900 hover:text-white h-11 px-7 font-semibold" data-testid="about-cta-find">Find Security Agency</Button></Link>
             <Link to="/post-requirement"><Button className="bg-navy-900 text-white hover:bg-navy-800 h-11 px-7 font-semibold" data-testid="about-cta-post">Post Your Requirement</Button></Link>
-            <Link to="/login"><Button variant="outline" className="border-white text-white hover:bg-white hover:text-brand h-11 px-7 font-semibold bg-transparent" data-testid="about-cta-register">Register Your Agency</Button></Link>
+            <Link to="/agency/register"><Button variant="outline" className="border-white text-white hover:bg-white hover:text-brand h-11 px-7 font-semibold bg-transparent" data-testid="about-cta-register">Register Your Agency</Button></Link>
           </div>
         </div>
       </section>
@@ -275,7 +275,7 @@ export function Contact() {
           <div className="grid gap-2.5">
             <Link to="/agencies"><Button className="w-full bg-brand hover:bg-brand-600 h-11" data-testid="contact-cta-find">Find Security Agency</Button></Link>
             <Link to="/post-requirement"><Button variant="outline" className="w-full border-navy-300 h-11" data-testid="contact-cta-post">Post Your Requirement</Button></Link>
-            <Link to="/login"><Button variant="outline" className="w-full border-navy-300 h-11" data-testid="contact-cta-register">Register Your Agency</Button></Link>
+            <Link to="/agency/register"><Button variant="outline" className="w-full border-navy-300 h-11" data-testid="contact-cta-register">Register Your Agency</Button></Link>
           </div>
         </div>
 
