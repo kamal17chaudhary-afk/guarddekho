@@ -116,7 +116,7 @@ async def llm_recommendation(requirement: dict, top_agencies: list) -> str:
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=f"match-{requirement.get('id','x')}",
-            system_message="You are Guard7's security procurement advisor for an Indian B2B marketplace.",
+            system_message="You are GuardDekho's security procurement advisor for an Indian B2B marketplace.",
         ).with_model("anthropic", "claude-sonnet-4-6")
         resp = await chat.send_message(UserMessage(text=prompt))
         return resp if isinstance(resp, str) else str(resp)

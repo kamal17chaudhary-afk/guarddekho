@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import {
   Search, MapPin, Users, Calendar, Clock, ShieldCheck, BadgeCheck, Star,
   ArrowRight, Building2, Factory, Cctv, Siren, FileText, GitCompare, Handshake, TrendingUp,
+  Wallet, GraduationCap,
 } from "lucide-react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,7 @@ export default function Home() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-20 pb-28">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="max-w-3xl">
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-brand brand-label">
-              <BadgeCheck size={14} /> India's Verified Security Marketplace
+              <BadgeCheck size={14} /> PSARA Verified Security Agencies
             </span>
             <h1 className="mt-6 font-heading text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tighter leading-[1.05]">
               Find Verified Security<br />Services <span className="text-brand">Near You</span>
@@ -98,7 +99,7 @@ export default function Home() {
       {/* TRUST STATS */}
       <section className="bg-white border-b border-navy-200">
         <div className="max-w-7xl mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
-          <Stat value={stats.verified_agencies ?? "—"} label="Verified Agencies" />
+          <Stat value={stats.verified_agencies ?? "—"} label="PSARA Verified Agencies" />
           <Stat value={stats.cities_covered ?? "—"} label="Cities Covered" />
           <Stat value={stats.security_professionals ?? "—"} label="Security Professionals" />
           <Stat value={stats.contracts_facilitated ?? "—"} label="Contracts Facilitated" />
@@ -176,6 +177,28 @@ export default function Home() {
               </div>
             </Link>
           ))}
+        </div>
+      </section>
+
+      {/* TOTAL SOLUTION FOR AGENCIES */}
+      <section className="bg-navy-50 border-y border-navy-200">
+        <div className="max-w-7xl mx-auto px-6 py-20">
+          <span className="brand-label text-brand">For Security Agencies</span>
+          <h2 className="mt-2 font-heading text-3xl sm:text-4xl font-bold text-navy-900 tracking-tight">A total solution for security agencies</h2>
+          <p className="mt-3 text-navy-600 max-w-2xl">From incorporation to execution — GuardDekho helps you start, certify, staff and scale your security business.</p>
+          <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[[Building2, "Incorporation to Execution", "End-to-end support to set up, register and run your security agency."],
+              [Wallet, "Finance Solutions for All Employees", "Payroll, salary advances and financial products for your entire workforce."],
+              [BadgeCheck, "PSARA Certification", "Get PSARA licensed with expert compliance and documentation assistance."],
+              [GraduationCap, "Guard Training Certification", "Certified guard training courses to upskill and qualify your staff."]].map(([Icon, t, d]) => (
+              <div key={t} className="card-lift bg-white border border-navy-200 rounded-xl p-6" data-testid={`agency-solution-${t.replace(/\s/g, "-").toLowerCase()}`}>
+                <div className="w-11 h-11 rounded-lg bg-brand text-white flex items-center justify-center"><Icon size={20} /></div>
+                <h3 className="mt-4 font-heading font-semibold text-navy-900">{t}</h3>
+                <p className="mt-2 text-sm text-navy-600 leading-relaxed">{d}</p>
+              </div>
+            ))}
+          </div>
+          <Link to="/for-agencies"><Button className="mt-8 bg-navy-900 hover:bg-navy-800 h-11 px-7" data-testid="agency-solutions-cta">Explore Agency Solutions <ArrowRight className="ml-2 w-4 h-4" /></Button></Link>
         </div>
       </section>
 

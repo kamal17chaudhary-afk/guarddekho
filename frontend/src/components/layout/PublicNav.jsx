@@ -16,8 +16,8 @@ const NAV = [
 export function Logo({ light }) {
   return (
     <Link to="/" className="flex items-center" data-testid="logo-home-link">
-      <img src="/guard7-logo.png" alt="Guard7 — Find, Verify, Book, Protect"
-        className={`h-11 w-auto object-contain rounded-lg ${light ? "bg-white p-1" : ""}`} />
+      <img src="/guarddekho-logo.webp" alt="GuardDekho.com — Security Guard Marketplace"
+        className={`h-14 sm:h-16 w-auto object-contain ${light ? "bg-white rounded-lg px-2.5 py-1.5" : ""}`} />
     </Link>
   );
 }
@@ -31,7 +31,7 @@ export default function PublicNav() {
 
   return (
     <header className="sticky top-0 z-50 glass-nav border-b border-navy-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
         <div className="flex items-center gap-8">
           <Logo />
           <nav className="hidden lg:flex items-center gap-6">

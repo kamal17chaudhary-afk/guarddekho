@@ -42,7 +42,7 @@ export default function Footer() {
           </div>
           <div className="md:text-right">
             <p>© {new Date().getFullYear()} Vent Cure Hospitality LLP. All rights reserved.</p>
-            <p className="mt-1">Guard7 is a technology marketplace facilitating connections between customers and security service providers.</p>
+            <p className="mt-1">GuardDekho.com is a technology marketplace facilitating connections between customers and security service providers.</p>
           </div>
         </div>
       </div>

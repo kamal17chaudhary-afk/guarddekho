@@ -2,7 +2,7 @@ import { useParams } from "react-router-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { toast } from "sonner";
-import { FileText, GitCompare, Handshake, TrendingUp, ShieldCheck, Building2, Users, Cctv, Mail, Phone, MapPin } from "lucide-react";
+import { FileText, GitCompare, Handshake, TrendingUp, ShieldCheck, Building2, Users, Cctv, Mail, Phone, MapPin, Wallet, GraduationCap, BadgeCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,7 +58,7 @@ export function ForAgencies() {
   ];
   return (
     <div>
-      <Hero eyebrow="For Agencies" title="Win more security contracts on Guard7" sub="Join India's verified security marketplace. Get leads, submit quotations and manage your entire operation." />
+      <Hero eyebrow="For Agencies" title="Win more security contracts on GuardDekho" sub="Join India's verified security marketplace. Get leads, submit quotations and manage your entire operation." />
       <section className="max-w-7xl mx-auto px-6 py-16">
         <div className="grid md:grid-cols-2 gap-5">
           {benefits.map(([Icon, t, d]) => (
@@ -68,6 +68,25 @@ export function ForAgencies() {
             </div>
           ))}
         </div>
+
+        <div className="mt-16">
+          <span className="brand-label text-brand">Total Solution</span>
+          <h2 className="mt-2 font-heading text-2xl sm:text-3xl font-bold text-navy-900 tracking-tight">Everything to start, certify & scale your agency</h2>
+          <p className="mt-2 text-navy-600 max-w-2xl">From incorporation to execution — GuardDekho is the complete platform for security agencies.</p>
+          <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[[Building2, "Incorporation to Execution", "End-to-end support to set up, register and run your security agency."],
+              [Wallet, "Finance Solutions for All Employees", "Payroll, salary advances and financial products for your entire workforce."],
+              [BadgeCheck, "PSARA Certification", "Get PSARA licensed with expert compliance and documentation assistance."],
+              [GraduationCap, "Guard Training Certification", "Certified guard training courses to upskill and qualify your staff."]].map(([Icon, t, d]) => (
+              <div key={t} className="card-lift bg-navy-50 border border-navy-200 rounded-xl p-6" data-testid={`fa-solution-${t.replace(/\s/g, "-").toLowerCase()}`}>
+                <div className="w-11 h-11 rounded-lg bg-brand text-white flex items-center justify-center"><Icon size={20} /></div>
+                <h3 className="mt-4 font-heading font-semibold text-navy-900">{t}</h3>
+                <p className="mt-2 text-sm text-navy-600 leading-relaxed">{d}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className="mt-12 rounded-2xl bg-brand p-10 text-center">
           <h2 className="font-heading text-3xl font-bold text-white">Register your agency today</h2>
           <p className="mt-2 text-white/90">Sign in with Google, create your company profile and start receiving leads.</p>
@@ -105,9 +124,9 @@ export function ForBusinesses() {
 export function About() {
   return (
     <div>
-      <Hero eyebrow="About Guard7" title="India's verified security services marketplace" sub="We connect customers with verified security agencies, guards and technology providers — positioning security as a technology-driven, managed service." />
+      <Hero eyebrow="About GuardDekho" title="India's verified security services marketplace" sub="We connect customers with verified security agencies, guards and technology providers — positioning security as a technology-driven, managed service." />
       <section className="max-w-4xl mx-auto px-6 py-16 space-y-6 text-navy-700 leading-relaxed">
-        <p>Guard7 is a technology marketplace and security-management platform, not a manpower supplier. We bring transparency, compliance and accountability to a fragmented industry.</p>
+        <p>GuardDekho is a technology marketplace and security-management platform, not a manpower supplier. We bring transparency, compliance and accountability to a fragmented industry.</p>
         <p>Customers post requirements, compare verified quotations, sign digital contracts and manage attendance, replacements, incidents and payments from a single dashboard. Agencies get qualified leads, management tools and faster payouts.</p>
         <p>Verification status is controlled by our platform team — an agency is never marked legally verified merely because documents were uploaded.</p>
       </section>
@@ -124,10 +143,10 @@ export function Contact() {
         <div className="space-y-5">
           <div>
             <p className="font-heading font-semibold text-navy-900">Vent Cure Hospitality LLP</p>
-            <p className="text-sm text-navy-500">Operating Guard7 — India's Verified Security Marketplace</p>
+            <p className="text-sm text-navy-500">Operating GuardDekho — India's Verified Security Marketplace</p>
           </div>
           <div className="flex items-start gap-3 text-navy-700"><MapPin className="text-brand mt-0.5 shrink-0" size={20} /> 215/Loha Bhavan, Near Old High Court, Income Tax, Navrangpura, Ashram Road, Ahmedabad - 380013</div>
-          <div className="flex items-center gap-3 text-navy-700"><Mail className="text-brand" size={20} /> support@guard7.in</div>
+          <div className="flex items-center gap-3 text-navy-700"><Mail className="text-brand" size={20} /> support@guarddekho.com</div>
           <div className="flex items-center gap-3 text-navy-700"><Phone className="text-brand" size={20} /> 1800-000-GUARD</div>
           <div className="text-sm text-navy-500 border-t border-navy-200 pt-4"><span className="font-semibold text-navy-700">GSTIN:</span> <span className="font-mono">24ABAFV4369A2ZE</span></div>
         </div>
@@ -144,10 +163,10 @@ export function Contact() {
 
 export function FAQ() {
   const faqs = [
-    ["What is Guard7?", "Guard7 is India's verified security services marketplace connecting customers with security agencies, guards and technology providers."],
+    ["What is GuardDekho?", "GuardDekho is India's verified security services marketplace connecting customers with security agencies, guards and technology providers."],
     ["How are agencies verified?", "Agencies submit compliance documents (PSARA, GST, registration, KYC). Our platform team reviews them before granting the Verified badge. Uploading documents alone does not make an agency verified."],
     ["Is it free for customers?", "Yes. Posting requirements and comparing quotations is free for customers. Agencies pay via subscriptions, commissions and lead fees."],
-    ["How do payments work?", "Invoices are raised against contracts and paid online. Guard7 deducts a platform commission and pays out the balance to the agency."],
+    ["How do payments work?", "Invoices are raised against contracts and paid online. GuardDekho deducts a platform commission and pays out the balance to the agency."],
     ["What if a guard is absent?", "Use Emergency Replacement to request a replacement guard. Eligible agencies respond with an ETA."],
     ["Which cities are covered?", "We operate across major Indian cities including Ahmedabad, Mumbai, Delhi, Bangalore, Pune, Surat, Hyderabad and more."],
   ];
@@ -169,10 +188,10 @@ export function FAQ() {
 }
 
 const LEGAL = {
-  terms: ["Terms & Conditions", "Guard7 operates as a technology marketplace that facilitates connections and contracts between customers and independent security service providers. Guard7 is not the employer of any security guard and does not directly provide security services. Regulatory responsibility, including compliance with the PSARA Act and applicable labour laws, remains with the relevant service provider and customer as applicable. By using the platform you agree to use it lawfully and provide accurate information."],
+  terms: ["Terms & Conditions", "GuardDekho operates as a technology marketplace that facilitates connections and contracts between customers and independent security service providers. GuardDekho is not the employer of any security guard and does not directly provide security services. Regulatory responsibility, including compliance with the PSARA Act and applicable labour laws, remains with the relevant service provider and customer as applicable. By using the platform you agree to use it lawfully and provide accurate information."],
   privacy: ["Privacy Policy", "We collect only the information necessary to operate the marketplace. Sensitive KYC and compliance documents are stored securely and are not publicly accessible. We do not expose personal phone numbers until the platform's business rules allow it. You may request access to or deletion of your data subject to legal retention requirements."],
-  disclaimer: ["Marketplace Disclaimer", "Listings, ratings and quotations are provided by third-party agencies. While Guard7 verifies compliance documents before granting a Verified badge, customers are responsible for their own due diligence before entering into a contract. Numerical claims shown on the platform reflect actual platform data."],
-  verification: ["Agency Verification Policy", "Verification status is controlled exclusively by the Guard7 platform administration. An agency is never marked legally verified merely because documents have been uploaded. Documents may include PSARA licence, GST certificate, company registration, KYC, insurance and other applicable regulatory records. Verification may be set to Pending, Under Review, Verified, Rejected or Expired, with expiry alerts."],
+  disclaimer: ["Marketplace Disclaimer", "Listings, ratings and quotations are provided by third-party agencies. While GuardDekho verifies compliance documents before granting a Verified badge, customers are responsible for their own due diligence before entering into a contract. Numerical claims shown on the platform reflect actual platform data."],
+  verification: ["Agency Verification Policy", "Verification status is controlled exclusively by the GuardDekho platform administration. An agency is never marked legally verified merely because documents have been uploaded. Documents may include PSARA licence, GST certificate, company registration, KYC, insurance and other applicable regulatory records. Verification may be set to Pending, Under Review, Verified, Rejected or Expired, with expiry alerts."],
   refund: ["Refund Policy", "Refunds for platform fees and prepaid services are handled case-by-case in line with the specific service terms. Contract-level payments between customers and agencies are governed by the executed contract's payment and cancellation terms."],
   cancellation: ["Cancellation Policy", "Contracts may be cancelled subject to the notice period specified in the digital contract (typically 30 days). Cancellation of subscriptions takes effect at the end of the current billing cycle."],
   data: ["Data Protection Policy", "We implement role-based access control, encrypted storage of sensitive data, audit logging and secure document handling. Backups are maintained to protect against data loss. Access to KYC documents is restricted to authorized platform administrators."],

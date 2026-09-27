@@ -14,9 +14,9 @@ from ai import rank_agencies, llm_recommendation, DEFAULT_WEIGHTS
 import seed as seed_module
 
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("guard7")
+logger = logging.getLogger("guarddekho")
 
-app = FastAPI(title="Guard7 API")
+app = FastAPI(title="GuardDekho API")
 api = APIRouter(prefix="/api")
 
 EMERGENT_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
@@ -955,7 +955,7 @@ async def pricing():
 
 @api.get("/")
 async def root():
-    return {"message": "Guard7 API", "status": "ok"}
+    return {"message": "GuardDekho API", "status": "ok"}
 
 
 app.include_router(api)
@@ -972,7 +972,7 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     await seed_module.ensure_seed(db)
-    logger.info("Guard7 startup complete")
+    logger.info("GuardDekho startup complete")
 
 
 @app.on_event("shutdown")
