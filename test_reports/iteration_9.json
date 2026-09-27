@@ -1,0 +1,29 @@
+{
+  "summary": "Verified the homepage hero search bug fix. Backend /api/agencies now supports case-insensitive substring matching for city (head_office.city + service_locations) and category (services regex $elemMatch), and q is regex-escaped. Ran 11 backend pytest cases (all pass) covering exact/partial/free-text and combined filters, plus regex-escape safety and _id leak. Ran Playwright end-to-end tests on the actual public URL for the homepage search flow on desktop (1920x1080) and mobile (390x844): exact ('Ahmedabad'/'Society Security'), partial ('ahmed'/'society'), and empty-field submissions all navigate to /agencies?... and render agency cards (Sentinel Shield Security appears for the Ahmedabad+Society Security combo). Empty search lists all 16 seeded agencies. No 'No agencies found' empty state on happy paths. Agency card contains Profile/Quote/Compare buttons.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_agency_search_fix.py",
+    "/app/test_reports/pytest/agency_search_fix.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py list_agencies mixes Mongo query (services regex) with in-memory city/pincode filtering. Fine at 500 doc cap but should be documented; consider a proper Mongo $or on head_office.city and service_locations if seed grows.",
+    "server.py is 1730 lines; recommend splitting into modules (agencies, auth, leads, content) per code-review guideline (>700 lines)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_agency_search_fix.py",
+    "/app/test_reports/iteration_9.json"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A - public endpoints",
+  "seed_data_creation": "None - used existing seed (Sentinel Shield Security, 16 agencies)",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Bug fix for homepage search (partial/substring matching on city & category) is fully verified on backend and frontend, desktop + mobile. New regression file: /app/backend/tests/test_agency_search_fix.py. Note pre-existing benign 401 console errors on public homepage (likely /api/me auth check when unauthenticated) - not related to this fix.",
+  "rca of the issue": "Original bug: /api/agencies used exact match on services array and head_office.city, so free-text/partial input from hero search returned []. Fix: services -> {$elemMatch:{$regex: escaped, $options:i}}; city post-filter uses substring lowercased over head_office.city + service_locations; q is regex-escaped. Verified end-to-end."
+}
