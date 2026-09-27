@@ -32,9 +32,14 @@ Registration, agency verification (admin-controlled), requirement posting, agenc
 - ✅ Backend fully tested (44/44 pytest)
 
 ## Changelog
-- 2026-06: Shipped 3 features (100% tested, no regressions): **Lead Contact Reveal** — customer phone/email masked in agency Leads/requirement views until that agency submits a quote (owner & admin always see full); **Report Profile** — public (no-login) report button on agency profiles → new Admin "Reports" review queue (Reviewed/Dismissed); **Enquiry Alerts** — each contact enquiry fires a fire-and-forget email to ventcure2025@gmail.com via Emergent-managed Resend (`email_service.py`), never blocking the API.
-- 2026-06: Added editable public content system — **About Us**, **Contact Us**, **FAQ** pages now dynamic from DB with a full **Admin editing suite**: About (Save Draft → Preview → Publish), Contact info, FAQ CRUD + reorder + publish/unpublish + search, and an **Enquiries inbox**. Seeded via idempotent `ensure_content()`.
-- 2026-06: Fixed quote-acceptance flow tests to self-seed a QUOTED requirement (44/44 pass). Optimized `/admin/requirements` and `/admin/documents/pending` N+1 queries. Deployment readiness check: PASS, no blockers.
+- 2026-06: **Admin Lead Forwarding & Distribution System (Phase 1)** shipped (100% tested — 21/21 new + all existing green). Lead numbering (GD-YYYY-NNNNNN) + backfill; Admin **Lead Management** dashboard (stats, status/city/service filters, search, per-lead Manage) with Forward flow (smart agency filter, single/multi-select, share-mode, confirm, duplicate + resend protection), assignment tracking (sent/viewed/response), internal notes, activity timeline, status pipeline, reminders; Agency **My Leads** (Accept/Interested/Not Available/Reject/Contact, mark-viewed); privacy control (BASIC hides phone only / FULL reveals phone, admin-controlled per assignment + global default); **Super Admin + Lead Manager** roles (Lead Manager gets filtered admin menu + leadmgr access; super-admin-only settings/archive/role-grant). Kept the open marketplace fully intact. DB collections: lead_assignments, lead_notes, lead_activities, counters. Architecture ready for future paid-leads.
+- 2026-06: **Quote Lead Counter** (agency Leads show "X agencies have already quoted"/"Be the first to quote") and **Report Auto-Flag** ("Under Review" badge on agency profiles at >=3 open reports, stays visible/searchable). Both tested.
+- 2026-06: Lead Contact Reveal, Report Profile, Enquiry Alerts (Resend) shipped (100% tested).
+- 2026-06: Editable About/Contact/FAQ + Admin editing suite + Enquiries inbox.
+- 2026-06: Fixed quote-acceptance tests (44/44), N+1 query optimizations, deployment readiness PASS.
+
+## Roadmap
+- Phase 2 (Lead Mgmt): Lead Analytics dashboard (by city/service/status, agency response rates), granular Lead Manager permission scoping, optional email/SMS/WhatsApp lead channels, paid-leads/credits monetization.
 
 ## Backlog (P1/P2)
 - P1: Razorpay live integration (keys), customer↔agency chat UI (backend messages exist), attendance QR/GPS capture UI, SEO location landing pages
