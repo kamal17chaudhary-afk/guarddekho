@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { googleLogin } from "@/components/common";
 
 function Hero({ eyebrow, title, sub }) {
   return (
@@ -90,7 +89,7 @@ export function ForAgencies() {
         <div className="mt-12 rounded-2xl bg-brand p-10 text-center">
           <h2 className="font-heading text-3xl font-bold text-white">Register your agency today</h2>
           <p className="mt-2 text-white/90">Sign in with Google, create your company profile and start receiving leads.</p>
-          <Button className="mt-6 bg-white text-brand hover:bg-navy-900 hover:text-white h-12 px-8 font-semibold" onClick={googleLogin} data-testid="agency-register-cta">Register as Agency</Button>
+          <Link to="/login"><Button className="mt-6 bg-white text-brand hover:bg-navy-900 hover:text-white h-12 px-8 font-semibold" data-testid="agency-register-cta">Register as Agency</Button></Link>
         </div>
       </section>
     </div>

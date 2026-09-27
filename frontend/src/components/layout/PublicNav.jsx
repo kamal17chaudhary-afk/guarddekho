@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ShieldCheck, Menu, X, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
-import { googleLogin } from "@/components/common";
 
 const NAV = [
   { label: "Services", to: "/services" },
@@ -26,6 +25,7 @@ export default function PublicNav() {
   const [open, setOpen] = useState(false);
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const dashPath = user?.roles?.includes("admin") && user?.active_role === "admin" ? "/admin"
     : user?.roles?.includes("agency") && user?.active_role === "agency" ? "/agency" : "/dashboard";
 
@@ -48,8 +48,8 @@ export default function PublicNav() {
             <Link to={dashPath}><Button className="bg-navy-900 hover:bg-navy-800" data-testid="nav-dashboard-btn">Dashboard</Button></Link>
           ) : (
             <>
-              <Button variant="ghost" className="text-navy-700 hover:text-brand" onClick={googleLogin} data-testid="nav-login-btn">Log in</Button>
-              <Button className="bg-brand hover:bg-brand-600 text-white" onClick={googleLogin} data-testid="nav-getstarted-btn">Get Started</Button>
+              <Button variant="ghost" className="text-navy-700 hover:text-brand" onClick={() => navigate("/login")} data-testid="nav-login-btn">Log in</Button>
+              <Button className="bg-brand hover:bg-brand-600 text-white" onClick={() => navigate("/login")} data-testid="nav-getstarted-btn">Get Started</Button>
             </>
           )}
         </div>
@@ -65,7 +65,7 @@ export default function PublicNav() {
           {user ? (
             <Link to={dashPath}><Button className="w-full bg-navy-900">Dashboard</Button></Link>
           ) : (
-            <Button className="w-full bg-brand hover:bg-brand-600" onClick={googleLogin}>Get Started</Button>
+            <Button className="w-full bg-brand hover:bg-brand-600" onClick={() => navigate("/login")}>Get Started</Button>
           )}
         </div>
       )}
