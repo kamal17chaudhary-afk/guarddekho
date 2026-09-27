@@ -44,6 +44,7 @@ import AdminAboutEdit from "@/pages/admin/AdminAboutEdit";
 import AdminContactEdit from "@/pages/admin/AdminContactEdit";
 import AdminFAQ from "@/pages/admin/AdminFAQ";
 import AdminEnquiries from "@/pages/admin/AdminEnquiries";
+import AdminReports from "@/pages/admin/AdminReports";
 
 function Public({ children }) {
   return (
@@ -100,6 +101,7 @@ function AppRouter() {
       <Route path="/admin/users" element={<ProtectedRoute role="admin"><AdminUsers /></ProtectedRoute>} />
       <Route path="/admin/analytics" element={<ProtectedRoute role="admin"><AdminAnalytics /></ProtectedRoute>} />
       <Route path="/admin/enquiries" element={<ProtectedRoute role="admin"><AdminEnquiries /></ProtectedRoute>} />
+      <Route path="/admin/reports" element={<ProtectedRoute role="admin"><AdminReports /></ProtectedRoute>} />
       <Route path="/admin/content/about" element={<ProtectedRoute role="admin"><AdminAboutEdit /></ProtectedRoute>} />
       <Route path="/admin/content/contact" element={<ProtectedRoute role="admin"><AdminContactEdit /></ProtectedRoute>} />
       <Route path="/admin/faqs" element={<ProtectedRoute role="admin"><AdminFAQ /></ProtectedRoute>} />

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { ClipboardList, Send, MapPin, Users, Clock, Sparkles } from "lucide-react";
+import { ClipboardList, Send, MapPin, Users, Clock, Sparkles, Phone, Mail, Lock } from "lucide-react";
 import api from "@/lib/api";
 import DashboardShell from "@/components/layout/DashboardShell";
 import { agencyMenu } from "@/config/menus";
@@ -52,6 +52,19 @@ export default function Leads() {
                 {r.supervisor_required && <Badge variant="outline" className="border-navy-200 text-navy-500 text-xs">Supervisor</Badge>}
                 {r.cctv_required && <Badge variant="outline" className="border-navy-200 text-navy-500 text-xs">CCTV</Badge>}
                 {r.budget_range && <Badge variant="outline" className="border-navy-200 text-navy-500 text-xs">{r.budget_range}</Badge>}
+              </div>
+              <div className="mt-3 rounded-lg bg-navy-50 border border-navy-100 px-3 py-2.5 text-sm">
+                {r.contact_unlocked ? (
+                  <div className="space-y-1" data-testid={`lead-contact-${r.id}`}>
+                    <p className="brand-label text-emerald-600 mb-1">Customer contact</p>
+                    <a href={`tel:${r.mobile}`} className="flex items-center gap-2 text-navy-800 hover:text-brand"><Phone size={13} /> {r.mobile}</a>
+                    {r.email && <a href={`mailto:${r.email}`} className="flex items-center gap-2 text-navy-800 hover:text-brand"><Mail size={13} /> {r.email}</a>}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-navy-500" data-testid={`lead-contact-locked-${r.id}`}>
+                    <Lock size={13} className="text-brand shrink-0" /> <span>Contact unlocked after you submit a quote</span>
+                  </div>
+                )}
               </div>
               <div className="mt-4">
                 {r.already_quoted ? <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Quotation submitted</Badge> : (

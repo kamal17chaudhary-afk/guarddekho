@@ -1,13 +1,21 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
+import { toast } from "sonner";
 import {
   MapPin, Calendar, Users, Shield, Award, FileCheck, Send, ArrowLeft,
-  Building2, GraduationCap, BadgeCheck, Star, Clock,
+  Building2, GraduationCap, BadgeCheck, Star, Clock, Flag,
 } from "lucide-react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Stars, VerifiedBadge, LoadingScreen, inr } from "@/components/common";
+
+const REPORT_REASONS = ["Incorrect information", "Misleading claims", "Outdated details", "Fake or suspicious profile", "Other"];
 
 function Section({ title, children }) {
   return (
@@ -15,6 +23,52 @@ function Section({ title, children }) {
       <h3 className="font-heading font-semibold text-navy-900 mb-4">{title}</h3>
       {children}
     </div>
+  );
+}
+
+function ReportDialog({ agencyId, agencyName }) {
+  const [open, setOpen] = useState(false);
+  const [r, setR] = useState({ reason: "", details: "", reporter_name: "", reporter_contact: "" });
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!r.reason) { toast.error("Please select a reason"); return; }
+    setBusy(true);
+    try {
+      const res = await api.post(`/agencies/${agencyId}/report`, r);
+      toast.success(res.data.message); setOpen(false); setR({ reason: "", details: "", reporter_name: "", reporter_contact: "" });
+    } catch (e) { toast.error(e.response?.data?.detail || "Could not submit report"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="flex items-center gap-1.5 text-sm text-navy-400 hover:text-red-500 transition-colors" data-testid="report-profile-btn">
+        <Flag size={14} /> Report this profile
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent data-testid="report-dialog">
+          <DialogHeader><DialogTitle>Report {agencyName}</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-navy-500">Help us keep GuardDekho accurate. Reports are reviewed by our team.</p>
+            <div>
+              <Label className="text-xs">Reason *</Label>
+              <Select value={r.reason} onValueChange={(v) => setR({ ...r, reason: v })}>
+                <SelectTrigger className="mt-1" data-testid="report-reason"><SelectValue placeholder="Select a reason" /></SelectTrigger>
+                <SelectContent>{REPORT_REASONS.map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div><Label className="text-xs">Details</Label><Textarea rows={3} className="mt-1" placeholder="What's wrong with this profile?" value={r.details} onChange={(e) => setR({ ...r, details: e.target.value })} data-testid="report-details" /></div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div><Label className="text-xs">Your Name (optional)</Label><Input className="mt-1" value={r.reporter_name} onChange={(e) => setR({ ...r, reporter_name: e.target.value })} data-testid="report-name" /></div>
+              <div><Label className="text-xs">Your Contact (optional)</Label><Input className="mt-1" placeholder="Email or phone" value={r.reporter_contact} onChange={(e) => setR({ ...r, reporter_contact: e.target.value })} data-testid="report-contact" /></div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="border-navy-300" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button className="bg-red-600 hover:bg-red-700" disabled={busy} onClick={submit} data-testid="report-submit">Submit Report</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -105,6 +159,9 @@ export default function AgencyProfile() {
             <p className="font-heading font-bold text-lg">Interested?</p>
             <p className="text-sm text-white/90 mt-1">Post your requirement to get a quotation from {a.name}.</p>
             <Button className="mt-4 w-full bg-white text-brand hover:bg-navy-900 hover:text-white" onClick={() => navigate("/post-requirement")}>Request Quotation</Button>
+          </div>
+          <div className="text-center pt-1">
+            <ReportDialog agencyId={a.id} agencyName={a.name} />
           </div>
         </div>
       </div>

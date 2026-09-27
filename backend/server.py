@@ -1,5 +1,6 @@
 import os
 import uuid
+import asyncio
 import logging
 import secrets
 import bcrypt
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 from db import db, now_iso, now_dt, ADMIN_EMAIL
 from ai import rank_agencies, llm_recommendation, DEFAULT_WEIGHTS
 import seed as seed_module
+from email_service import send_enquiry_alert
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("guarddekho")
@@ -26,6 +28,23 @@ EMERGENT_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/
 
 def uid(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def _mask_phone(v) -> str:
+    v = str(v or "")
+    digits = "".join(ch for ch in v if ch.isdigit())
+    if len(digits) <= 4:
+        return "•••••••"
+    return digits[:2] + "•" * (len(digits) - 4) + digits[-2:]
+
+
+def _mask_email(v) -> str:
+    v = str(v or "")
+    if "@" not in v:
+        return "•••••@•••••"
+    name, dom = v.split("@", 1)
+    masked = (name[0] + "•" * max(2, len(name) - 1)) if name else "•••"
+    return f"{masked}@{dom}"
 
 
 def hash_password(password: str) -> str:
@@ -328,6 +347,19 @@ async def get_requirement(req_id: str, user: dict = Depends(get_current_user)):
     r = await db.requirements.find_one({"id": req_id}, {"_id": 0})
     if not r:
         raise HTTPException(status_code=404, detail="Not found")
+    is_owner = r.get("customer_user_id") == user["user_id"]
+    is_admin = "admin" in user.get("roles", [])
+    if is_owner or is_admin:
+        r["contact_unlocked"] = True
+        return r
+    # Any other viewer (e.g. an agency) only sees contact after they've quoted
+    ag = await get_my_agency(user)
+    unlocked = bool(ag) and await db.quotes.find_one(
+        {"requirement_id": req_id, "agency_id": ag["id"]}, {"_id": 0}) is not None
+    r["contact_unlocked"] = unlocked
+    if not unlocked:
+        r["mobile"] = _mask_phone(r.get("mobile"))
+        r["email"] = _mask_email(r.get("email"))
     return r
 
 
@@ -851,7 +883,12 @@ async def agency_leads(user: dict = Depends(require_roles("agency"))):
     for r in reqs:
         s = rank_agencies([ag], r, DEFAULT_WEIGHTS)[0]
         r["match_score"] = s["match_score"]
-        r["already_quoted"] = r["id"] in quoted
+        unlocked = r["id"] in quoted
+        r["already_quoted"] = unlocked
+        r["contact_unlocked"] = unlocked
+        if not unlocked:
+            r["mobile"] = _mask_phone(r.get("mobile"))
+            r["email"] = _mask_email(r.get("email"))
         out.append(r)
     out.sort(key=lambda x: x["match_score"], reverse=True)
     return out
@@ -1079,7 +1116,50 @@ async def submit_enquiry(body: EnquiryIn):
         "message": (body.message or "").strip(), "status": "NEW", "created_at": now_iso(),
     }
     await db.enquiries.insert_one(doc)
+    doc.pop("_id", None)
+    asyncio.create_task(send_enquiry_alert(doc))
     return {"ok": True, "message": "Thank you. Your enquiry has been submitted successfully. Our team will contact you shortly."}
+
+
+# ----------------------------- Agency profile reports -----------------------------
+class ReportIn(BaseModel):
+    reason: str
+    details: Optional[str] = ""
+    reporter_name: Optional[str] = ""
+    reporter_contact: Optional[str] = ""
+
+
+@api.post("/agencies/{agency_id}/report")
+async def report_agency(agency_id: str, body: ReportIn):
+    ag = await db.agencies.find_one({"id": agency_id}, {"_id": 0, "name": 1, "id": 1})
+    if not ag:
+        raise HTTPException(status_code=404, detail="Agency not found")
+    if not body.reason.strip():
+        raise HTTPException(status_code=400, detail="Please select a reason")
+    doc = {
+        "id": uid("rpt"), "agency_id": agency_id, "agency_name": ag.get("name", ""),
+        "reason": body.reason.strip(), "details": (body.details or "").strip(),
+        "reporter_name": (body.reporter_name or "").strip(),
+        "reporter_contact": (body.reporter_contact or "").strip(),
+        "status": "OPEN", "created_at": now_iso(),
+    }
+    await db.reports.insert_one(doc)
+    return {"ok": True, "message": "Thank you for the report. Our team will review this profile."}
+
+
+@api.get("/admin/reports")
+async def admin_list_reports(user: dict = Depends(require_roles("admin"))):
+    return await db.reports.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+
+
+@api.put("/admin/reports/{report_id}")
+async def admin_update_report(report_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    status = body.get("status", "OPEN")
+    if status not in ("OPEN", "REVIEWED", "DISMISSED"):
+        raise HTTPException(status_code=400, detail="Invalid status")
+    await db.reports.update_one({"id": report_id}, {"$set": {"status": status}})
+    return {"ok": True, "status": status}
 
 
 # ----- Admin: About -----
