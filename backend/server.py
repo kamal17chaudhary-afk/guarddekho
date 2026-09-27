@@ -1,6 +1,8 @@
 import os
 import uuid
 import logging
+import secrets
+import bcrypt
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 
@@ -26,6 +28,29 @@ def uid(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(plain: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
+    except Exception:
+        return False
+
+
+async def create_session(user_id: str, response: Response) -> str:
+    token = secrets.token_urlsafe(32)
+    expires = now_dt() + timedelta(days=7)
+    await db.user_sessions.insert_one({
+        "user_id": user_id, "session_token": token,
+        "expires_at": expires.isoformat(), "created_at": now_iso(),
+    })
+    response.set_cookie(key="session_token", value=token, httponly=True,
+                        secure=True, samesite="none", path="/", max_age=7 * 24 * 3600)
+    return token
+
+
 # ----------------------------- Auth helpers -----------------------------
 async def get_current_user(session_token: Optional[str] = Cookie(None),
                            authorization: Optional[str] = Header(None)):
@@ -44,7 +69,7 @@ async def get_current_user(session_token: Optional[str] = Cookie(None),
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=401, detail="Session expired")
-    user = await db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0})
+    user = await db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0, "password_hash": 0})
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
     return user
@@ -141,6 +166,50 @@ async def set_active_role(request: Request, user: dict = Depends(get_current_use
         raise HTTPException(status_code=400, detail="Role not assigned to user")
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"active_role": role}})
     return {"ok": True, "active_role": role}
+
+
+class RegisterIn(BaseModel):
+    name: str
+    email: str
+    password: str
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+@api.post("/auth/register")
+async def register(body: RegisterIn, response: Response):
+    email = body.email.lower().strip()
+    if "@" not in email or "." not in email:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address")
+    if len(body.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(status_code=400, detail="An account with this email already exists. Please log in.")
+    user_id = uid("user")
+    roles = ["admin", "customer"] if email == ADMIN_EMAIL else ["customer"]
+    await db.users.insert_one({
+        "user_id": user_id, "email": email, "name": body.name.strip() or email.split("@")[0],
+        "picture": None, "roles": roles, "active_role": roles[0], "phone": None,
+        "password_hash": hash_password(body.password), "created_at": now_iso(),
+    })
+    await create_session(user_id, response)
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    return user
+
+
+@api.post("/auth/login")
+async def login(body: LoginIn, response: Response):
+    email = body.email.lower().strip()
+    user = await db.users.find_one({"email": email})
+    if not user or not user.get("password_hash") or not verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    await create_session(user["user_id"], response)
+    if email == ADMIN_EMAIL and "admin" not in user.get("roles", []):
+        await db.users.update_one({"user_id": user["user_id"]}, {"$addToSet": {"roles": "admin"}})
+    return await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "password_hash": 0})
 
 
 # ----------------------------- Public routes -----------------------------
@@ -977,9 +1046,32 @@ app.add_middleware(
 )
 
 
+async def ensure_admin():
+    """Idempotent: ensure the ADMIN_EMAIL account exists with admin role + password login."""
+    pw = os.environ.get("ADMIN_PASSWORD")
+    if not ADMIN_EMAIL or not pw:
+        return
+    existing = await db.users.find_one({"email": ADMIN_EMAIL})
+    if not existing:
+        await db.users.insert_one({
+            "user_id": uid("user"), "email": ADMIN_EMAIL, "name": "GuardDekho Admin",
+            "picture": None, "roles": ["admin", "customer"], "active_role": "admin",
+            "phone": None, "password_hash": hash_password(pw), "created_at": now_iso(),
+        })
+    else:
+        upd = {}
+        if "admin" not in existing.get("roles", []):
+            upd["roles"] = list(set(existing.get("roles", []) + ["admin", "customer"]))
+        if not existing.get("password_hash") or not verify_password(pw, existing["password_hash"]):
+            upd["password_hash"] = hash_password(pw)
+        if upd:
+            await db.users.update_one({"email": ADMIN_EMAIL}, {"$set": upd})
+
+
 @app.on_event("startup")
 async def startup():
     await seed_module.ensure_seed(db)
+    await ensure_admin()
     logger.info("GuardDekho startup complete")
 
 
