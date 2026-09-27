@@ -148,3 +148,44 @@ async def send_enquiry_alert(enquiry: dict) -> None:
         logger.info(f"Enquiry alert email sent: {email_id}")
     except Exception as e:
         logger.warning(f"Enquiry alert email failed (non-blocking): {e}")
+
+
+
+async def send_lead_forward_email(to_email: str, agency_name: str, lead: dict) -> None:
+    """Notify an agency (server-side email) that a lead was forwarded to them. Never raises."""
+    if not EMAIL_KEY or not to_email:
+        logger.info("Lead forward email skipped: email not configured or no recipient")
+        return
+    try:
+        rows = [
+            ("Lead ID", lead.get("lead_no")),
+            ("Requirement", lead.get("security_requirement")),
+            ("Location", f"{lead.get('location', '')} {lead.get('pincode', '') or ''}".strip()),
+            ("Guards Required", lead.get("num_guards")),
+            ("Duty", f"{lead.get('shift_duration', '')}h x {lead.get('num_shifts', '')} shift(s)"),
+            ("Start Date", lead.get("start_date")),
+            ("Duration", f"{lead.get('contract_duration_months', '')} months" if lead.get("contract_duration_months") else ""),
+        ]
+        trs = "".join(
+            f'<tr><td style="padding:6px 12px;color:#64748b;font-size:13px;vertical-align:top;'
+            f'white-space:nowrap">{escape(str(label))}</td>'
+            f'<td style="padding:6px 12px;color:#0f172a;font-size:14px">{escape(str(val))}</td></tr>'
+            for label, val in rows if val
+        )
+        subject = "New security requirement forwarded to you — GuardDekho.com"
+        html = (
+            '<table role="presentation" width="100%" style="max-width:560px;font-family:Arial,sans-serif">'
+            '<tr><td style="padding:20px 12px">'
+            f'<p style="font-size:16px;color:#0f172a;margin:0 0 4px">Hi {escape(agency_name)}, you have a new lead</p>'
+            '<p style="font-size:13px;color:#64748b;margin:0 0 16px">GuardDekho.com has forwarded a customer '
+            'requirement to your agency. Sign in to your dashboard and open <strong>My Leads</strong> to review and respond.</p>'
+            f'<table role="presentation" width="100%" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate">{trs}</table>'
+            '<p style="font-size:12px;color:#94a3b8;margin:16px 0 0">Sent by GuardDekho.com. '
+            'Customer contact is shared inside your dashboard as per the platform\'s sharing rules. '
+            'We never ask for passwords or payment details by email.</p>'
+            '</td></tr></table>'
+        )
+        email_id = await _send_email(to=to_email, subject=subject, html=html)
+        logger.info(f"Lead forward email sent to {agency_name}: {email_id}")
+    except Exception as e:
+        logger.warning(f"Lead forward email failed (non-blocking): {e}")

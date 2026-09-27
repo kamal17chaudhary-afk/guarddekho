@@ -32,7 +32,8 @@ Registration, agency verification (admin-controlled), requirement posting, agenc
 - ✅ Backend fully tested (44/44 pytest)
 
 ## Changelog
-- 2026-06: **Admin Lead Forwarding & Distribution System (Phase 1)** shipped (100% tested — 21/21 new + all existing green). Lead numbering (GD-YYYY-NNNNNN) + backfill; Admin **Lead Management** dashboard (stats, status/city/service filters, search, per-lead Manage) with Forward flow (smart agency filter, single/multi-select, share-mode, confirm, duplicate + resend protection), assignment tracking (sent/viewed/response), internal notes, activity timeline, status pipeline, reminders; Agency **My Leads** (Accept/Interested/Not Available/Reject/Contact, mark-viewed); privacy control (BASIC hides phone only / FULL reveals phone, admin-controlled per assignment + global default); **Super Admin + Lead Manager** roles (Lead Manager gets filtered admin menu + leadmgr access; super-admin-only settings/archive/role-grant). Kept the open marketplace fully intact. DB collections: lead_assignments, lead_notes, lead_activities, counters. Architecture ready for future paid-leads.
+- 2026-06: **Lead Channels** — forwarding a lead now supports an **Email** channel (admin picks In-app + Email per forward in the Forward dialog); email sent to the agency's registered address via Emergent-managed Resend (`send_lead_forward_email`, non-blocking). SMS/WhatsApp deferred (need Twilio keys). Deployed to production.
+- 2026-06: **Admin Lead Forwarding & Distribution System (Phase 1)** shipped (100% tested).
 - 2026-06: **Quote Lead Counter** (agency Leads show "X agencies have already quoted"/"Be the first to quote") and **Report Auto-Flag** ("Under Review" badge on agency profiles at >=3 open reports, stays visible/searchable). Both tested.
 - 2026-06: Lead Contact Reveal, Report Profile, Enquiry Alerts (Resend) shipped (100% tested).
 - 2026-06: Editable About/Contact/FAQ + Admin editing suite + Enquiries inbox.

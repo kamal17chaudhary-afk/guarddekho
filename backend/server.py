@@ -16,7 +16,7 @@ from pymongo import ReturnDocument
 from db import db, now_iso, now_dt, ADMIN_EMAIL
 from ai import rank_agencies, llm_recommendation, DEFAULT_WEIGHTS
 import seed as seed_module
-from email_service import send_enquiry_alert
+from email_service import send_enquiry_alert, send_lead_forward_email
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("guarddekho")
@@ -1460,6 +1460,7 @@ class ForwardIn(BaseModel):
     share_mode: str = "basic"
     message: Optional[str] = ""
     resend: bool = False
+    channels: Optional[List[str]] = None
 
 
 @api.post("/admin/leadmgr/leads/{lead_id}/forward")
@@ -1471,6 +1472,8 @@ async def leadmgr_forward(lead_id: str, body: ForwardIn, user: dict = Depends(re
         raise HTTPException(status_code=400, detail="Invalid sharing mode")
     if not body.agency_ids:
         raise HTTPException(status_code=400, detail="Select at least one agency")
+    channels = body.channels or ["inapp"]
+    send_email = "email" in channels
     forwarded, skipped = [], []
     for ag_id in body.agency_ids:
         ag = await db.agencies.find_one({"id": ag_id}, {"_id": 0})
@@ -1491,17 +1494,22 @@ async def leadmgr_forward(lead_id: str, body: ForwardIn, user: dict = Depends(re
                 "assigned_by": user["user_id"], "assigned_by_name": user.get("name"),
                 "share_mode": body.share_mode, "delivery_status": "SENT",
                 "viewed": False, "viewed_at": None, "response": "PENDING", "responded_at": None,
-                "message": body.message or "", "active": True, "created_at": now_iso(),
+                "message": body.message or "", "channels": channels, "active": True, "created_at": now_iso(),
             })
-            await lead_activity(lead_id, "admin", user.get("name"), f"Forwarded lead to {ag['name']} ({body.share_mode} sharing)")
+            await lead_activity(lead_id, "admin", user.get("name"),
+                                f"Forwarded lead to {ag['name']} ({body.share_mode} sharing, via {', '.join(channels)})")
         await notify(ag["owner_user_id"], "lead", "New security requirement",
                      f"You received a new customer requirement via GuardDekho: {r['num_guards']} guards "
                      f"in {r['location']} — {r['security_requirement']}. Review it under My Leads.")
+        if send_email:
+            owner = await db.users.find_one({"user_id": ag["owner_user_id"]}, {"_id": 0, "email": 1})
+            if owner and owner.get("email"):
+                asyncio.create_task(send_lead_forward_email(owner["email"], ag["name"], r))
         forwarded.append(ag["name"])
     if forwarded and r.get("lead_status") in ("New", "Under Review", "Unassigned", None):
         await db.requirements.update_one({"id": lead_id}, {"$set": {"lead_status": "Forwarded"}})
-    await audit(user["user_id"], "forward", "lead", {"lead_id": lead_id, "agencies": forwarded})
-    return {"forwarded": forwarded, "skipped_existing": skipped}
+    await audit(user["user_id"], "forward", "lead", {"lead_id": lead_id, "agencies": forwarded, "channels": channels})
+    return {"forwarded": forwarded, "skipped_existing": skipped, "channels": channels}
 
 
 class AssignShareIn(BaseModel):

@@ -25,6 +25,7 @@ function ForwardDialog({ lead, onDone }) {
   const [ags, setAgs] = useState([]);
   const [sel, setSel] = useState([]);
   const [share, setShare] = useState("basic");
+  const [channels, setChannels] = useState({ inapp: true, email: false });
   const [f, setF] = useState({ city: "", service: "", q: "", verified: false });
   const [msg, setMsg] = useState("");
   const [confirm, setConfirm] = useState(false);
@@ -43,7 +44,8 @@ function ForwardDialog({ lead, onDone }) {
   const toggle = (id) => setSel((s) => s.includes(id) ? s.filter((x) => x !== id) : [...s, id]);
   const send = async () => {
     try {
-      const r = await api.post(`/admin/leadmgr/leads/${lead.id}/forward`, { agency_ids: sel, share_mode: share, message: msg });
+      const chans = ["inapp", ...(channels.email ? ["email"] : [])];
+      const r = await api.post(`/admin/leadmgr/leads/${lead.id}/forward`, { agency_ids: sel, share_mode: share, message: msg, channels: chans });
       toast.success(`Forwarded to ${r.data.forwarded.length} agenc${r.data.forwarded.length === 1 ? "y" : "ies"}${r.data.skipped_existing.length ? `, ${r.data.skipped_existing.length} already had it` : ""}`);
       setConfirm(false); setOpen(false); setMsg(""); onDone();
     } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
@@ -86,6 +88,13 @@ function ForwardDialog({ lead, onDone }) {
             </div>
             <div><Label className="text-xs">Message (optional)</Label><Input className="mt-1" value={msg} onChange={(e) => setMsg(e.target.value)} data-testid="fwd-message" /></div>
           </div>
+          <div>
+            <Label className="text-xs">Notify via</Label>
+            <div className="flex gap-4 mt-1.5">
+              <label className="flex items-center gap-2 text-sm text-navy-500"><Checkbox checked disabled data-testid="fwd-ch-inapp" /> In-app (always)</label>
+              <label className="flex items-center gap-2 text-sm text-navy-700 cursor-pointer"><Checkbox checked={channels.email} onCheckedChange={(v) => setChannels({ ...channels, email: !!v })} data-testid="fwd-ch-email" /> Email</label>
+            </div>
+          </div>
           <DialogFooter>
             <Button variant="outline" className="border-navy-300" onClick={() => setOpen(false)}>Cancel</Button>
             <Button className="bg-brand hover:bg-brand-600" disabled={sel.length === 0} onClick={() => setConfirm(true)} data-testid="fwd-send">Send Lead ({sel.length})</Button>
@@ -95,7 +104,7 @@ function ForwardDialog({ lead, onDone }) {
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent data-testid="fwd-confirm">
           <DialogHeader><DialogTitle>Confirm forwarding</DialogTitle></DialogHeader>
-          <p className="text-sm text-navy-700">You are about to share this customer requirement with {sel.length} selected agenc{sel.length === 1 ? "y" : "ies"} ({share} contact sharing). Continue?</p>
+          <p className="text-sm text-navy-700">You are about to share this customer requirement with {sel.length} selected agenc{sel.length === 1 ? "y" : "ies"} ({share} contact sharing, via in-app{channels.email ? " + email" : ""}). Continue?</p>
           <DialogFooter>
             <Button variant="outline" className="border-navy-300" onClick={() => setConfirm(false)}>Cancel</Button>
             <Button className="bg-brand hover:bg-brand-600" onClick={send} data-testid="fwd-confirm-send">Confirm & Send</Button>
