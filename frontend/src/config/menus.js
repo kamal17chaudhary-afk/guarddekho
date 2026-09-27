@@ -25,6 +25,7 @@ export const agencyMenu = [
 
 export const adminMenu = [
   { label: "Overview", to: "/admin", icon: LayoutDashboard },
+  { label: "Leads", to: "/admin/leads", icon: ClipboardList },
   { label: "Verification", to: "/admin/verification", icon: ShieldCheck },
   { label: "Agencies", to: "/admin/agencies", icon: Building2 },
   { label: "Users", to: "/admin/users", icon: UserCog },

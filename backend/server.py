@@ -932,6 +932,14 @@ async def admin_contracts(user: dict = Depends(require_roles("admin"))):
     return await db.contracts.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
 
 
+@api.get("/admin/requirements")
+async def admin_requirements(user: dict = Depends(require_roles("admin"))):
+    reqs = await db.requirements.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    for r in reqs:
+        r["quote_count"] = await db.quotes.count_documents({"requirement_id": r["id"]})
+    return reqs
+
+
 @api.get("/admin/config")
 async def get_config(user: dict = Depends(require_roles("admin"))):
     cfg = await db.config.find_one({"id": "platform"}, {"_id": 0})

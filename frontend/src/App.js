@@ -34,6 +34,7 @@ import AgencyInvoices from "@/pages/agency/AgencyInvoices";
 import AgencyProfileEdit from "@/pages/agency/AgencyProfileEdit";
 
 import AdminDashboard from "@/pages/admin/AdminDashboard";
+import AdminLeads from "@/pages/admin/AdminLeads";
 import AdminVerification from "@/pages/admin/AdminVerification";
 import AdminAgencies from "@/pages/admin/AdminAgencies";
 import AdminUsers from "@/pages/admin/AdminUsers";
@@ -89,6 +90,7 @@ function AppRouter() {
       <Route path="/agency/profile" element={<ProtectedRoute role="agency"><AgencyProfileEdit /></ProtectedRoute>} />
 
       <Route path="/admin" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
+      <Route path="/admin/leads" element={<ProtectedRoute role="admin"><AdminLeads /></ProtectedRoute>} />
       <Route path="/admin/verification" element={<ProtectedRoute role="admin"><AdminVerification /></ProtectedRoute>} />
       <Route path="/admin/agencies" element={<ProtectedRoute role="admin"><AdminAgencies /></ProtectedRoute>} />
       <Route path="/admin/users" element={<ProtectedRoute role="admin"><AdminUsers /></ProtectedRoute>} />
