@@ -50,7 +50,7 @@ export default function Login() {
       <div className="hidden lg:flex flex-col justify-between bg-navy-900 text-white p-12 relative overflow-hidden">
         <div className="absolute inset-0 hero-grid opacity-[0.06]" />
         <Link to="/" className="relative z-10">
-          <img src="/guarddekho-logo.webp" alt="GuardDekho.com" className="h-14 w-auto rounded-xl bg-white px-4 py-3" />
+          <img src="/guarddekho-logo.webp" alt="GuardDekho.com" className="h-20 w-auto rounded-xl bg-white px-4 py-3" />
         </Link>
         <div className="relative z-10">
           <h1 className="font-heading text-4xl font-extrabold tracking-tighter leading-tight">One platform for<br />professional security.</h1>

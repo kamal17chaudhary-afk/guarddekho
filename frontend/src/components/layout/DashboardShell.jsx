@@ -33,7 +33,7 @@ export default function DashboardShell({ menu, title, children }) {
     <div className="min-h-screen flex bg-navy-50">
       {/* Sidebar */}
       <aside className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-navy-900 text-navy-300 flex flex-col transition-transform ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}>
-        <div className="h-16 flex items-center px-6 border-b border-navy-800">
+        <div className="h-24 flex items-center px-4 border-b border-navy-800">
           <Logo light />
         </div>
         <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
