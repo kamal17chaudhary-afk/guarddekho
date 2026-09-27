@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { ClipboardList, Send, MapPin, Users, Clock, Sparkles, Phone, Mail, Lock } from "lucide-react";
+import { ClipboardList, Send, MapPin, Users, Clock, Sparkles, Phone, Mail, Lock, Users2, Zap } from "lucide-react";
 import api from "@/lib/api";
 import DashboardShell from "@/components/layout/DashboardShell";
 import { agencyMenu } from "@/config/menus";
@@ -47,6 +47,11 @@ export default function Leads() {
                 <span className="flex items-center gap-1"><Users size={14} /> {r.num_guards} guards</span>
                 <span className="flex items-center gap-1"><Clock size={14} /> {r.shift_duration}h × {r.num_shifts}</span>
                 <span>{r.contract_duration_months} months</span>
+              </div>
+              <div className="mt-2 text-xs" data-testid={`lead-quotecount-${r.id}`}>
+                {r.quote_count > 0
+                  ? <span className="inline-flex items-center gap-1 text-navy-500"><Users2 size={13} /> {r.quote_count} {r.quote_count === 1 ? "agency has" : "agencies have"} already quoted</span>
+                  : <span className="inline-flex items-center gap-1 text-brand font-semibold"><Zap size={13} /> Be the first to quote</span>}
               </div>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {r.supervisor_required && <Badge variant="outline" className="border-navy-200 text-navy-500 text-xs">Supervisor</Badge>}

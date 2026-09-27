@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
   MapPin, Calendar, Users, Shield, Award, FileCheck, Send, ArrowLeft,
-  Building2, GraduationCap, BadgeCheck, Star, Clock, Flag,
+  Building2, GraduationCap, BadgeCheck, Star, Clock, Flag, AlertTriangle,
 } from "lucide-react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -112,6 +112,15 @@ export default function AgencyProfile() {
 
       <div className="max-w-6xl mx-auto px-6 py-10 grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
+          {a.under_review && (
+            <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4" data-testid="agency-under-review">
+              <AlertTriangle size={20} className="text-amber-500 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-heading font-semibold text-amber-800">Under Review</p>
+                <p className="text-sm text-amber-700">This profile has received multiple reports and is currently being reviewed by the GuardDekho team. Please exercise due diligence.</p>
+              </div>
+            </div>
+          )}
           <Section title="Company Overview"><p className="text-navy-600 leading-relaxed">{a.description}</p></Section>
           <Section title="Services Offered">
             <div className="flex flex-wrap gap-2">{a.services?.map((s) => <span key={s} className="px-3 py-1.5 rounded-lg bg-navy-100 text-navy-700 text-sm font-medium">{s}</span>)}</div>

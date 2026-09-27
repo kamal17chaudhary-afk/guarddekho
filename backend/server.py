@@ -11,6 +11,7 @@ import httpx
 from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends, Cookie, Header
 from starlette.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from pymongo import ReturnDocument
 
 from db import db, now_iso, now_dt, ADMIN_EMAIL
 from ai import rank_agencies, llm_recommendation, DEFAULT_WEIGHTS
@@ -45,6 +46,17 @@ def _mask_email(v) -> str:
     name, dom = v.split("@", 1)
     masked = (name[0] + "•" * max(2, len(name) - 1)) if name else "•••"
     return f"{masked}@{dom}"
+
+
+REPORT_FLAG_THRESHOLD = 3
+
+
+async def _open_report_counts(agency_ids=None) -> dict:
+    match = {"status": "OPEN"}
+    if agency_ids is not None:
+        match["agency_id"] = {"$in": agency_ids}
+    pipeline = [{"$match": match}, {"$group": {"_id": "$agency_id", "c": {"$sum": 1}}}]
+    return {d["_id"]: d["c"] for d in await db.reports.aggregate(pipeline).to_list(None)}
 
 
 def hash_password(password: str) -> str:
@@ -100,6 +112,55 @@ def require_roles(*roles):
             raise HTTPException(status_code=403, detail="Forbidden: insufficient role")
         return user
     return dep
+
+
+# admin OR lead_manager may access lead-management operations
+async def require_lead_access(user: dict = Depends(get_current_user)):
+    if not any(r in user.get("roles", []) for r in ("admin", "lead_manager")):
+        raise HTTPException(status_code=403, detail="Forbidden: lead management access required")
+    return user
+
+
+LEAD_STATUSES = ["New", "Under Review", "Unassigned", "Forwarded", "Viewed", "Interested",
+                 "Accepted", "Customer Contacted", "Converted", "Rejected", "Closed", "Lost"]
+
+# agency response -> lead pipeline status
+RESPONSE_STATUS_MAP = {"ACCEPTED": "Accepted", "INTERESTED": "Interested",
+                       "CONTACTED": "Customer Contacted", "REJECTED": "Rejected",
+                       "NOT_AVAILABLE": "Forwarded"}
+
+
+async def next_lead_no() -> str:
+    year = datetime.now(timezone.utc).year
+    doc = await db.counters.find_one_and_update(
+        {"id": "lead_no"}, {"$inc": {"seq": 1}},
+        upsert=True, return_document=ReturnDocument.AFTER)
+    return f"GD-{year}-{doc['seq']:06d}"
+
+
+async def lead_activity(lead_id: str, actor: str, actor_name: str, action: str, meta: dict = None):
+    await db.lead_activities.insert_one({
+        "id": uid("lac"), "lead_id": lead_id, "actor": actor, "actor_name": actor_name or "",
+        "action": action, "meta": meta or {}, "timestamp": now_iso(),
+    })
+
+
+async def notify_admins(ntype: str, title: str, message: str):
+    admins = await db.users.find({"roles": "admin"}, {"_id": 0, "user_id": 1}).to_list(50)
+    for a in admins:
+        await notify(a["user_id"], ntype, title, message)
+
+
+def _lead_view_for_agency(req: dict, share_mode: str) -> dict:
+    """Return the requirement as an agency should see it. Basic mode hides the phone
+    number only (name/email/details visible); Full mode reveals the phone too."""
+    r = dict(req)
+    if share_mode == "full":
+        r["contact_unlocked"] = True
+    else:
+        r["mobile"] = _mask_phone(r.get("mobile"))
+        r["contact_unlocked"] = False
+    return r
 
 
 async def get_my_agency(user: dict):
@@ -285,6 +346,9 @@ async def list_agencies(city: Optional[str] = None, pincode: Optional[str] = Non
         ags.sort(key=lambda a: a.get("years_experience", 0), reverse=True)
     elif sort == "price":
         ags.sort(key=lambda a: a.get("price_per_guard_month", 999999))
+    counts = await _open_report_counts([a["id"] for a in ags])
+    for a in ags:
+        a["under_review"] = counts.get(a["id"], 0) >= REPORT_FLAG_THRESHOLD
     return ags
 
 
@@ -294,6 +358,8 @@ async def agency_detail(agency_id: str):
     if not ag:
         raise HTTPException(status_code=404, detail="Agency not found")
     ag["reviews"] = await db.reviews.find({"agency_id": agency_id, "verified": True}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    open_reports = await db.reports.count_documents({"agency_id": agency_id, "status": "OPEN"})
+    ag["under_review"] = open_reports >= REPORT_FLAG_THRESHOLD
     return ag
 
 
@@ -324,10 +390,15 @@ class RequirementIn(BaseModel):
 @api.post("/requirements")
 async def create_requirement(body: RequirementIn, user: dict = Depends(get_current_user)):
     doc = body.model_dump()
+    lead_no = await next_lead_no()
     doc.update({"id": uid("req"), "customer_user_id": user["user_id"],
-                "status": "OPEN", "created_at": now_iso()})
+                "status": "OPEN", "lead_no": lead_no, "lead_status": "New",
+                "lead_source": "Website", "assigned_admin_id": None, "created_at": now_iso()})
     await db.requirements.insert_one(doc)
     await audit(user["user_id"], "create", "requirement", {"id": doc["id"]})
+    await lead_activity(doc["id"], "customer", doc.get("customer_name") or user.get("name"), "Lead received")
+    await notify_admins("lead", "New lead received",
+                        f"{lead_no}: {doc['num_guards']} guards in {doc['location']} — {doc['security_requirement']}")
     ags = await db.agencies.find({}, {"_id": 0}).to_list(500)
     for a in rank_agencies(ags, doc, DEFAULT_WEIGHTS)[:8]:
         if a.get("match_score", 0) > 20:
@@ -879,10 +950,15 @@ async def agency_leads(user: dict = Depends(require_roles("agency"))):
         return []
     reqs = await db.requirements.find({"status": {"$in": ["OPEN", "QUOTED"]}}, {"_id": 0}).sort("created_at", -1).to_list(200)
     quoted = set(q["requirement_id"] for q in await db.quotes.find({"agency_id": ag["id"]}, {"_id": 0}).to_list(500))
+    req_ids = [r["id"] for r in reqs]
+    qcounts = {d["_id"]: d["count"] for d in await db.quotes.aggregate(
+        [{"$match": {"requirement_id": {"$in": req_ids}}},
+         {"$group": {"_id": "$requirement_id", "count": {"$sum": 1}}}]).to_list(None)}
     out = []
     for r in reqs:
         s = rank_agencies([ag], r, DEFAULT_WEIGHTS)[0]
         r["match_score"] = s["match_score"]
+        r["quote_count"] = qcounts.get(r["id"], 0)
         unlocked = r["id"] in quoted
         r["already_quoted"] = unlocked
         r["contact_unlocked"] = unlocked
@@ -1268,6 +1344,318 @@ async def admin_update_enquiry(enq_id: str, request: Request, user: dict = Depen
     return {"ok": True}
 
 
+# ============================ Lead Management System ============================
+# Admin-controlled lead distribution layer on top of the open marketplace.
+
+@api.get("/admin/leadmgr/settings")
+async def leadmgr_get_settings(user: dict = Depends(require_lead_access)):
+    cfg = await db.config.find_one({"id": "platform"}, {"_id": 0}) or {}
+    return {"lead_sharing_default": cfg.get("lead_sharing_default", "basic")}
+
+
+@api.put("/admin/leadmgr/settings")
+async def leadmgr_set_settings(request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    mode = body.get("lead_sharing_default", "basic")
+    if mode not in ("basic", "full"):
+        raise HTTPException(status_code=400, detail="Invalid sharing mode")
+    await db.config.update_one({"id": "platform"}, {"$set": {"lead_sharing_default": mode}}, upsert=True)
+    return {"lead_sharing_default": mode}
+
+
+@api.get("/admin/leadmgr/leads")
+async def leadmgr_list(status: Optional[str] = None, city: Optional[str] = None,
+                       service: Optional[str] = None, q: Optional[str] = None,
+                       agency_id: Optional[str] = None, response_status: Optional[str] = None,
+                       user: dict = Depends(require_lead_access)):
+    query = {}
+    if status:
+        query["lead_status"] = status
+    if service:
+        query["security_requirement"] = service
+    if city:
+        query["location"] = {"$regex": f"^{city}$", "$options": "i"}
+    reqs = await db.requirements.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    if q:
+        ql = q.lower()
+        reqs = [r for r in reqs if ql in " ".join(str(r.get(k, "")) for k in
+                ("lead_no", "customer_name", "mobile", "location", "company_name")).lower()]
+    lead_ids = [r["id"] for r in reqs]
+    assigns = await db.lead_assignments.find({"lead_id": {"$in": lead_ids}}, {"_id": 0}).to_list(5000)
+    by_lead = {}
+    for a in assigns:
+        by_lead.setdefault(a["lead_id"], []).append(a)
+    out = []
+    for r in reqs:
+        al = by_lead.get(r["id"], [])
+        if agency_id and not any(a["agency_id"] == agency_id for a in al):
+            continue
+        if response_status and not any(a.get("response") == response_status for a in al):
+            continue
+        r["forwarded_count"] = len(al)
+        r["viewed_count"] = sum(1 for a in al if a.get("viewed"))
+        r["accepted_count"] = sum(1 for a in al if a.get("response") == "ACCEPTED")
+        r["lead_status"] = r.get("lead_status", "New")
+        out.append(r)
+    return out
+
+
+@api.get("/admin/leadmgr/stats")
+async def leadmgr_stats(user: dict = Depends(require_lead_access)):
+    reqs = await db.requirements.find({}, {"_id": 0, "lead_status": 1}).to_list(5000)
+    counts = {s: 0 for s in LEAD_STATUSES}
+    for r in reqs:
+        s = r.get("lead_status", "New")
+        counts[s] = counts.get(s, 0) + 1
+    total_forwarded = await db.lead_assignments.count_documents({})
+    return {"total": len(reqs), "by_status": counts, "forwarded_assignments": total_forwarded,
+            "unforwarded": sum(1 for r in reqs if r.get("lead_status", "New") in ("New", "Under Review", "Unassigned"))}
+
+
+@api.get("/admin/leadmgr/leads/{lead_id}")
+async def leadmgr_detail(lead_id: str, user: dict = Depends(require_lead_access)):
+    r = await db.requirements.find_one({"id": lead_id}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    r["assignments"] = await db.lead_assignments.find({"lead_id": lead_id}, {"_id": 0}).sort("created_at", 1).to_list(500)
+    r["notes"] = await db.lead_notes.find({"lead_id": lead_id}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    r["activities"] = await db.lead_activities.find({"lead_id": lead_id}, {"_id": 0}).sort("timestamp", 1).to_list(1000)
+    r["quote_count"] = await db.quotes.count_documents({"requirement_id": lead_id})
+    return r
+
+
+@api.get("/admin/leadmgr/agencies")
+async def leadmgr_agencies(lead_id: Optional[str] = None, city: Optional[str] = None,
+                           pincode: Optional[str] = None, service: Optional[str] = None,
+                           verified: Optional[bool] = None, q: Optional[str] = None,
+                           min_guards: Optional[int] = None, user: dict = Depends(require_lead_access)):
+    query = {}
+    if verified is not None:
+        query["verified"] = verified
+    if service:
+        query["services"] = service
+    if q:
+        query["name"] = {"$regex": q, "$options": "i"}
+    if min_guards:
+        query["total_guards"] = {"$gte": min_guards}
+    ags = await db.agencies.find(query, {"_id": 0}).to_list(500)
+    if city:
+        cl = city.lower()
+        ags = [a for a in ags if cl == a.get("head_office", {}).get("city", "").lower()
+               or cl in [s.lower() for s in a.get("service_locations", [])]]
+    if pincode:
+        ags = [a for a in ags if str(pincode) in [str(p) for p in a.get("service_pincodes", [])]]
+    already = set()
+    if lead_id:
+        already = set(a["agency_id"] for a in await db.lead_assignments.find(
+            {"lead_id": lead_id}, {"_id": 0, "agency_id": 1}).to_list(500))
+    for a in ags:
+        a["already_forwarded"] = a["id"] in already
+    ags.sort(key=lambda a: (a["already_forwarded"], not a.get("verified", False)))
+    return ags
+
+
+class ForwardIn(BaseModel):
+    agency_ids: List[str]
+    share_mode: str = "basic"
+    message: Optional[str] = ""
+    resend: bool = False
+
+
+@api.post("/admin/leadmgr/leads/{lead_id}/forward")
+async def leadmgr_forward(lead_id: str, body: ForwardIn, user: dict = Depends(require_lead_access)):
+    r = await db.requirements.find_one({"id": lead_id}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    if body.share_mode not in ("basic", "full"):
+        raise HTTPException(status_code=400, detail="Invalid sharing mode")
+    if not body.agency_ids:
+        raise HTTPException(status_code=400, detail="Select at least one agency")
+    forwarded, skipped = [], []
+    for ag_id in body.agency_ids:
+        ag = await db.agencies.find_one({"id": ag_id}, {"_id": 0})
+        if not ag:
+            continue
+        existing = await db.lead_assignments.find_one({"lead_id": lead_id, "agency_id": ag_id}, {"_id": 0})
+        if existing and not body.resend:
+            skipped.append(ag["name"])
+            continue
+        if existing and body.resend:
+            await db.lead_assignments.update_one({"id": existing["id"]}, {"$set": {
+                "delivery_status": "SENT", "share_mode": body.share_mode, "resent_at": now_iso()}})
+            await lead_activity(lead_id, "admin", user.get("name"), f"Resent lead to {ag['name']}")
+        else:
+            await db.lead_assignments.insert_one({
+                "id": uid("las"), "lead_id": lead_id, "lead_no": r.get("lead_no"),
+                "agency_id": ag_id, "agency_name": ag["name"],
+                "assigned_by": user["user_id"], "assigned_by_name": user.get("name"),
+                "share_mode": body.share_mode, "delivery_status": "SENT",
+                "viewed": False, "viewed_at": None, "response": "PENDING", "responded_at": None,
+                "message": body.message or "", "active": True, "created_at": now_iso(),
+            })
+            await lead_activity(lead_id, "admin", user.get("name"), f"Forwarded lead to {ag['name']} ({body.share_mode} sharing)")
+        await notify(ag["owner_user_id"], "lead", "New security requirement",
+                     f"You received a new customer requirement via GuardDekho: {r['num_guards']} guards "
+                     f"in {r['location']} — {r['security_requirement']}. Review it under My Leads.")
+        forwarded.append(ag["name"])
+    if forwarded and r.get("lead_status") in ("New", "Under Review", "Unassigned", None):
+        await db.requirements.update_one({"id": lead_id}, {"$set": {"lead_status": "Forwarded"}})
+    await audit(user["user_id"], "forward", "lead", {"lead_id": lead_id, "agencies": forwarded})
+    return {"forwarded": forwarded, "skipped_existing": skipped}
+
+
+class AssignShareIn(BaseModel):
+    share_mode: str
+
+
+@api.put("/admin/leadmgr/assignments/{asn_id}/share-mode")
+async def leadmgr_set_share(asn_id: str, body: AssignShareIn, user: dict = Depends(require_lead_access)):
+    if body.share_mode not in ("basic", "full"):
+        raise HTTPException(status_code=400, detail="Invalid sharing mode")
+    asn = await db.lead_assignments.find_one({"id": asn_id}, {"_id": 0})
+    if not asn:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    await db.lead_assignments.update_one({"id": asn_id}, {"$set": {"share_mode": body.share_mode}})
+    await lead_activity(asn["lead_id"], "admin", user.get("name"),
+                        f"Set {body.share_mode} contact sharing for {asn['agency_name']}")
+    ag = await db.agencies.find_one({"id": asn["agency_id"]}, {"_id": 0, "owner_user_id": 1})
+    if ag and body.share_mode == "full":
+        await notify(ag["owner_user_id"], "lead", "Full customer contact unlocked",
+                     f"Admin has shared full customer contact for lead {asn.get('lead_no')}.")
+    return {"ok": True, "share_mode": body.share_mode}
+
+
+@api.post("/admin/leadmgr/assignments/{asn_id}/remind")
+async def leadmgr_remind(asn_id: str, user: dict = Depends(require_lead_access)):
+    asn = await db.lead_assignments.find_one({"id": asn_id}, {"_id": 0})
+    if not asn:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    ag = await db.agencies.find_one({"id": asn["agency_id"]}, {"_id": 0, "owner_user_id": 1})
+    if ag:
+        await notify(ag["owner_user_id"], "lead", "Reminder: pending lead",
+                     f"Please respond to lead {asn.get('lead_no')} in your My Leads dashboard.")
+    await lead_activity(asn["lead_id"], "admin", user.get("name"), f"Sent reminder to {asn['agency_name']}")
+    return {"ok": True}
+
+
+class LeadStatusIn(BaseModel):
+    status: str
+
+
+@api.put("/admin/leadmgr/leads/{lead_id}/status")
+async def leadmgr_set_status(lead_id: str, body: LeadStatusIn, user: dict = Depends(require_lead_access)):
+    if body.status not in LEAD_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid lead status")
+    r = await db.requirements.find_one({"id": lead_id}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    await db.requirements.update_one({"id": lead_id}, {"$set": {"lead_status": body.status}})
+    await lead_activity(lead_id, "admin", user.get("name"), f"Status changed to {body.status}")
+    return {"ok": True, "lead_status": body.status}
+
+
+class LeadNoteIn(BaseModel):
+    note: str
+
+
+@api.post("/admin/leadmgr/leads/{lead_id}/notes")
+async def leadmgr_add_note(lead_id: str, body: LeadNoteIn, user: dict = Depends(require_lead_access)):
+    if not body.note.strip():
+        raise HTTPException(status_code=400, detail="Note cannot be empty")
+    doc = {"id": uid("lnt"), "lead_id": lead_id, "admin_user_id": user["user_id"],
+           "admin_name": user.get("name"), "note": body.note.strip(), "created_at": now_iso()}
+    await db.lead_notes.insert_one(doc)
+    await lead_activity(lead_id, "admin", user.get("name"), "Added an internal note")
+    doc.pop("_id", None)
+    return doc
+
+
+@api.put("/admin/leadmgr/leads/{lead_id}/archive")
+async def leadmgr_archive(lead_id: str, user: dict = Depends(require_roles("admin"))):
+    await db.requirements.update_one({"id": lead_id}, {"$set": {"lead_status": "Closed", "archived": True}})
+    await lead_activity(lead_id, "admin", user.get("name"), "Lead archived/closed")
+    return {"ok": True}
+
+
+# ----- Super-admin: grant/revoke Lead Manager role -----
+class RoleToggleIn(BaseModel):
+    enabled: bool
+
+
+@api.put("/admin/users/{target_user_id}/lead-manager")
+async def set_lead_manager(target_user_id: str, body: RoleToggleIn, user: dict = Depends(require_roles("admin"))):
+    target = await db.users.find_one({"user_id": target_user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    op = {"$addToSet": {"roles": "lead_manager"}} if body.enabled else {"$pull": {"roles": "lead_manager"}}
+    await db.users.update_one({"user_id": target_user_id}, op)
+    await audit(user["user_id"], "role_change", "user", {"target": target_user_id, "lead_manager": body.enabled})
+    return await db.users.find_one({"user_id": target_user_id}, {"_id": 0, "password_hash": 0})
+
+
+# ----- Agency: My Leads (admin-forwarded) -----
+@api.get("/agency/my-leads")
+async def agency_my_leads(user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        return []
+    asns = await db.lead_assignments.find({"agency_id": ag["id"], "active": True}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    out = []
+    for a in asns:
+        req = await db.requirements.find_one({"id": a["lead_id"]}, {"_id": 0})
+        if not req:
+            continue
+        out.append({"assignment": a, "lead": _lead_view_for_agency(req, a.get("share_mode", "basic"))})
+    return out
+
+
+@api.get("/agency/my-leads/{asn_id}")
+async def agency_my_lead_detail(asn_id: str, user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        raise HTTPException(status_code=400, detail="Create an agency profile first")
+    a = await db.lead_assignments.find_one({"id": asn_id, "agency_id": ag["id"]}, {"_id": 0})
+    if not a:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    if not a.get("viewed"):
+        await db.lead_assignments.update_one({"id": asn_id}, {"$set": {"viewed": True, "viewed_at": now_iso()}})
+        a["viewed"] = True
+        a["viewed_at"] = now_iso()
+        await db.requirements.update_one({"id": a["lead_id"], "lead_status": "Forwarded"}, {"$set": {"lead_status": "Viewed"}})
+        await lead_activity(a["lead_id"], "agency", ag["name"], f"{ag['name']} viewed the lead")
+        if a.get("assigned_by"):
+            await notify(a["assigned_by"], "lead", "Agency viewed lead", f"{ag['name']} viewed lead {a.get('lead_no')}")
+    req = await db.requirements.find_one({"id": a["lead_id"]}, {"_id": 0})
+    return {"assignment": a, "lead": _lead_view_for_agency(req, a.get("share_mode", "basic"))}
+
+
+class RespondIn(BaseModel):
+    response: str
+
+
+@api.post("/agency/my-leads/{asn_id}/respond")
+async def agency_my_lead_respond(asn_id: str, body: RespondIn, user: dict = Depends(require_roles("agency"))):
+    ag = await get_my_agency(user)
+    if not ag:
+        raise HTTPException(status_code=400, detail="Create an agency profile first")
+    if body.response not in RESPONSE_STATUS_MAP:
+        raise HTTPException(status_code=400, detail="Invalid response")
+    a = await db.lead_assignments.find_one({"id": asn_id, "agency_id": ag["id"]}, {"_id": 0})
+    if not a:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    await db.lead_assignments.update_one({"id": asn_id}, {"$set": {
+        "response": body.response, "responded_at": now_iso(), "viewed": True}})
+    new_status = RESPONSE_STATUS_MAP[body.response]
+    if body.response != "NOT_AVAILABLE":
+        await db.requirements.update_one({"id": a["lead_id"]}, {"$set": {"lead_status": new_status}})
+    label = body.response.replace("_", " ").title()
+    await lead_activity(a["lead_id"], "agency", ag["name"], f"{ag['name']} responded: {label}")
+    if a.get("assigned_by"):
+        await notify(a["assigned_by"], "lead", f"Agency {label.lower()} lead",
+                     f"{ag['name']} responded '{label}' on lead {a.get('lead_no')}")
+    return {"ok": True, "response": body.response}
+
+
 @api.get("/")
 async def root():
     return {"message": "GuardDekho API", "status": "ok"}
@@ -1310,8 +1698,20 @@ async def ensure_admin():
 async def startup():
     await seed_module.ensure_seed(db)
     await seed_module.ensure_content(db)
+    await ensure_lead_fields()
     await ensure_admin()
     logger.info("GuardDekho startup complete")
+
+
+async def ensure_lead_fields():
+    """Idempotent: backfill lead_no/lead_status/lead_source on requirements missing them."""
+    missing = await db.requirements.find({"lead_no": {"$exists": False}}, {"_id": 0, "id": 1}).sort("created_at", 1).to_list(2000)
+    for r in missing:
+        no = await next_lead_no()
+        await db.requirements.update_one({"id": r["id"]}, {"$set": {
+            "lead_no": no, "lead_status": "New", "lead_source": "Website", "assigned_admin_id": None}})
+    if missing:
+        logger.info(f"Backfilled lead fields for {len(missing)} requirements")
 
 
 @app.on_event("shutdown")

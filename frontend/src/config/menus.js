@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, FileText, ClipboardList, ScrollText, Receipt, AlertTriangle,
   RefreshCw, Users, ShieldCheck, UserCog, Building2, BarChart3, Settings, Briefcase,
-  Inbox, Info, Phone, HelpCircle, Flag,
+  Inbox, Info, Phone, HelpCircle, Flag, ClipboardCheck, Inbox as InboxIcon,
 } from "lucide-react";
 
 export const customerMenu = [
@@ -16,6 +16,7 @@ export const customerMenu = [
 
 export const agencyMenu = [
   { label: "Dashboard", to: "/agency", icon: LayoutDashboard },
+  { label: "My Leads", to: "/agency/my-leads", icon: InboxIcon },
   { label: "Leads", to: "/agency/leads", icon: ClipboardList },
   { label: "My Quotations", to: "/agency/quotes", icon: FileText },
   { label: "Guards", to: "/agency/guards", icon: Users },
@@ -26,11 +27,12 @@ export const agencyMenu = [
 
 export const adminMenu = [
   { label: "Overview", to: "/admin", icon: LayoutDashboard },
+  { label: "Lead Management", to: "/admin/lead-management", icon: ClipboardCheck, leadManager: true },
   { label: "Leads", to: "/admin/leads", icon: ClipboardList },
   { label: "Verification", to: "/admin/verification", icon: ShieldCheck },
   { label: "Agencies", to: "/admin/agencies", icon: Building2 },
   { label: "Users", to: "/admin/users", icon: UserCog },
-  { label: "Enquiries", to: "/admin/enquiries", icon: Inbox },
+  { label: "Enquiries", to: "/admin/enquiries", icon: Inbox, leadManager: true },
   { label: "Reports", to: "/admin/reports", icon: Flag },
   { label: "About Page", to: "/admin/content/about", icon: Info },
   { label: "Contact Info", to: "/admin/content/contact", icon: Phone },

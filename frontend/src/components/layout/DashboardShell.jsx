@@ -37,7 +37,8 @@ export default function DashboardShell({ menu, title, children }) {
           <Logo light />
         </div>
         <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
-          {menu.map((m) => {
+          {(menu.some((mm) => mm.to.startsWith("/admin")) && !user?.roles?.includes("admin")
+            ? menu.filter((mm) => mm.leadManager) : menu).map((m) => {
             const active = location.pathname === m.to;
             const Icon = m.icon;
             return (

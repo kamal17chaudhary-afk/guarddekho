@@ -32,6 +32,7 @@ import Guards from "@/pages/agency/Guards";
 import AgencyContracts from "@/pages/agency/AgencyContracts";
 import AgencyInvoices from "@/pages/agency/AgencyInvoices";
 import AgencyProfileEdit from "@/pages/agency/AgencyProfileEdit";
+import AgencyMyLeads from "@/pages/agency/AgencyMyLeads";
 
 import AdminDashboard from "@/pages/admin/AdminDashboard";
 import AdminLeads from "@/pages/admin/AdminLeads";
@@ -45,6 +46,7 @@ import AdminContactEdit from "@/pages/admin/AdminContactEdit";
 import AdminFAQ from "@/pages/admin/AdminFAQ";
 import AdminEnquiries from "@/pages/admin/AdminEnquiries";
 import AdminReports from "@/pages/admin/AdminReports";
+import AdminLeadManagement from "@/pages/admin/AdminLeadManagement";
 
 function Public({ children }) {
   return (
@@ -88,6 +90,7 @@ function AppRouter() {
 
       <Route path="/agency" element={<ProtectedRoute><AgencyDashboard /></ProtectedRoute>} />
       <Route path="/agency/leads" element={<ProtectedRoute role="agency"><Leads /></ProtectedRoute>} />
+      <Route path="/agency/my-leads" element={<ProtectedRoute role="agency"><AgencyMyLeads /></ProtectedRoute>} />
       <Route path="/agency/quotes" element={<ProtectedRoute role="agency"><AgencyQuotes /></ProtectedRoute>} />
       <Route path="/agency/guards" element={<ProtectedRoute role="agency"><Guards /></ProtectedRoute>} />
       <Route path="/agency/contracts" element={<ProtectedRoute role="agency"><AgencyContracts /></ProtectedRoute>} />
@@ -95,6 +98,7 @@ function AppRouter() {
       <Route path="/agency/profile" element={<ProtectedRoute role="agency"><AgencyProfileEdit /></ProtectedRoute>} />
 
       <Route path="/admin" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
+      <Route path="/admin/lead-management" element={<ProtectedRoute role={["admin", "lead_manager"]}><AdminLeadManagement /></ProtectedRoute>} />
       <Route path="/admin/leads" element={<ProtectedRoute role="admin"><AdminLeads /></ProtectedRoute>} />
       <Route path="/admin/verification" element={<ProtectedRoute role="admin"><AdminVerification /></ProtectedRoute>} />
       <Route path="/admin/agencies" element={<ProtectedRoute role="admin"><AdminAgencies /></ProtectedRoute>} />
