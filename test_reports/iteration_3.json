@@ -1,0 +1,29 @@
+{
+  "summary": "Regression verification after AuthContext.jsx perf refactor (useCallback for logout/setActiveRole, useMemo for provider value). Backend: created and ran /app/backend/tests/test_auth_regression.py — 11/11 PASS covering /auth/me (valid Bearer, user_id + roles), /auth/active-role (200 for owned role + persistence via /me, 400 for non-owned role), /auth/logout (session deleted -> subsequent /me 401), protected routes (customer dashboard 401 without token, KPIs with valid session; admin dashboard 403 for customer, 200 for admin), and public smoke (/stats, /agencies, /pricing). Frontend: Home '/', /agencies, /login all load on preview URL; GuardDekho logo/hero/PSARA verified stats/services section render; /agencies renders 10 agency cards; /login shows 'Continue with Google'. No JS runtime/pageerrors. The only console messages are expected 401s from the initial /api/auth/me probe when unauthenticated (checkAuth) — normal behavior.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Home hero search bar", "issues": ["Start Date input uses browser-native date picker (mm/dd/yyyy) instead of shadcn Calendar component — pre-existing, not introduced by this refactor"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_auth_regression.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "AuthContext.jsx refactor is correct: useCallback deps are empty (setUser is stable), useMemo deps include all consumed values; provider value is properly memoized so children don't rerender on every parent render.",
+    "checkAuth is memoized and safely used as useEffect dep — no infinite render risk.",
+    "logout properly clears user state before redirect; failed logout API call is logged but doesn't block client-side cleanup."
+  ],
+  "updated_files": ["/app/backend/tests/test_auth_regression.py"],
+  "success_rate": {"backend": "100% (11/11 regression)", "frontend": "100% smoke (Home/Agencies/Login)"},
+  "test_credentials": "Mongo-injected sessions via conftest.create_session; demo customer email demo.customer@guardx.in used for KPI checks; admin via seeded ADMIN_EMAIL kamal.17chaudhary@gmail.com.",
+  "seed_data_creation": "Ephemeral TEST_ users/sessions created per test.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run `pytest /app/backend/tests/test_auth_regression.py -v` for fast auth regression. Full suite at test_guardx_api.py still valid (previously 44/44). Frontend preview URL: https://guard-connect-16.preview.emergentagent.com — Home/Agencies/Login all render cleanly after the AuthContext memoization refactor.",
+  "rca of the issue": "N/A — no regressions found."
+}
