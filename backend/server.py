@@ -1038,7 +1038,9 @@ async def pricing():
 @api.get("/content/about")
 async def public_about():
     doc = await db.content.find_one({"id": "about"}, {"_id": 0})
-    return (doc or {}).get("published", {})
+    if not doc:
+        return seed_module.ABOUT_CONTENT
+    return doc.get("published") or doc.get("draft") or seed_module.ABOUT_CONTENT
 
 
 @api.get("/content/contact")

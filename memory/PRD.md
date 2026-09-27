@@ -32,6 +32,7 @@ Registration, agency verification (admin-controlled), requirement posting, agenc
 - ✅ Backend fully tested (44/44 pytest)
 
 ## Changelog
+- 2026-06: Added editable public content system — **About Us**, **Contact Us**, **FAQ** pages now dynamic from DB with a full **Admin editing suite**: About (Save Draft → Preview → Publish), Contact info (email/phone/whatsapp/address/social/form-toggle), FAQ CRUD + reorder + publish/unpublish + category tabs + search, and a new **Enquiries inbox** (public contact form → DB → admin, with Contacted/Close statuses). Seeded via idempotent `ensure_content()`. Tested 100% (23/23 new backend tests, all frontend flows, RBAC, no regressions).
 - 2026-06: Fixed quote-acceptance flow tests to self-seed a QUOTED requirement (now repeatable/idempotent; 44/44 pass). Optimized `/admin/requirements` and `/admin/documents/pending` N+1 queries (aggregation + `$in` batching). Deployment readiness check: PASS, no blockers.
 
 ## Backlog (P1/P2)
