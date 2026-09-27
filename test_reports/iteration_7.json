@@ -1,0 +1,33 @@
+{
+  "summary": "Validated 3 new GuardDekho features end-to-end: Lead Contact Reveal (masking + unlock after quote), Report Profile (public POST + admin review/dismiss), Enquiry Alerts (fire-and-forget email + enquiry persistence). Backend: 18/18 new pytest tests pass in /app/backend/tests/test_new_features.py; existing regression endpoints (auth/login, /api/agencies, /api/stats, /api/content/about, /api/faqs) OK. Frontend: (1) /agencies/{id} shows 'Report this profile' button, dialog opens with reason dropdown, submit produces success toast; (2) /admin/reports lists reports with agency/reason/reporter/status, Reviewed & Dismiss buttons call PUT /api/admin/reports/{id} and show 'Marked reviewed/dismissed' toast; sidebar 'Reports' link present. (3) /agency/leads (via injected session_token cookie for verified agency owner) correctly shows 7 lead-contact-locked-<id> blocks with text 'Contact unlocked after you submit a quote' and 1 lead-contact-<id> block with real phone 9374938988 and email dentingpainting99@gmail.com after quote submission. RBAC verified: /api/admin/reports 401 unauth / 403 customer; /api/leads 401 unauth / 403 customer; POST /api/agencies/{id}/report + POST /api/enquiries fully public.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "AgencyProfile ReportDialog", "issues": ["React a11y warning: DialogContent missing Description/aria-describedby (non-blocking)"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_new_features.py",
+    "/app/test_reports/pytest/new_features.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py _mask_phone/_mask_email helpers are correct; get_requirement masks properly for non-owner/non-admin/non-quoted-agency. Good.",
+    "POST /api/enquiries uses asyncio.create_task(send_enquiry_alert(doc)) — enquiry is stored before the task is scheduled, and email_service.send_enquiry_alert catches exceptions internally, so a mail failure cannot break the API. Correct.",
+    "POST /api/agencies/{id}/report is intentionally public (no auth) as per spec. No rate limiting though — could be abused; consider basic per-IP throttling in a future iteration.",
+    "PUT /api/admin/reports/{id} does not 404 when id is missing (silent no-op) — minor.",
+    "AgencyProfile.jsx ReportDialog missing aria-describedby (React a11y warning) — cosmetic."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_new_features.py (new)"
+  ],
+  "success_rate": {"backend": "18/18 new tests (100%)", "frontend": "100% (report submit, admin reports review/dismiss, leads locked/unlocked contact blocks)"},
+  "test_credentials": "Admin: kamal.17chaudhary@gmail.com / GuardDekho@2026. Agency UI tested via injected session_token cookie for verified agency owner (Metro Guard Force).",
+  "seed_data_creation": "Created a fresh requirement + one quote from Metro Guard Force to verify unlock path; requirement + quote left in DB (marked TEST_ Customer). Two agency-profile reports created during testing (one deleted after Reviewed/Dismiss cycle). Two test enquiries created and cleaned up.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New backend test suite at /app/backend/tests/test_new_features.py (uses conftest.create_session for cookieless auth via Bearer). Agency UI leads test uses a directly-injected session_token cookie for a seeded agency owner (owners have no password). If re-running, drop any leftover TEST_ requirements/quotes/reports/enquiries.",
+  "rca of the issue": "N/A — all new features and RBAC behave as specified."
+}

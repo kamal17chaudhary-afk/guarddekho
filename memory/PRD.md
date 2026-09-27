@@ -32,8 +32,9 @@ Registration, agency verification (admin-controlled), requirement posting, agenc
 - ✅ Backend fully tested (44/44 pytest)
 
 ## Changelog
-- 2026-06: Added editable public content system — **About Us**, **Contact Us**, **FAQ** pages now dynamic from DB with a full **Admin editing suite**: About (Save Draft → Preview → Publish), Contact info (email/phone/whatsapp/address/social/form-toggle), FAQ CRUD + reorder + publish/unpublish + category tabs + search, and a new **Enquiries inbox** (public contact form → DB → admin, with Contacted/Close statuses). Seeded via idempotent `ensure_content()`. Tested 100% (23/23 new backend tests, all frontend flows, RBAC, no regressions).
-- 2026-06: Fixed quote-acceptance flow tests to self-seed a QUOTED requirement (now repeatable/idempotent; 44/44 pass). Optimized `/admin/requirements` and `/admin/documents/pending` N+1 queries (aggregation + `$in` batching). Deployment readiness check: PASS, no blockers.
+- 2026-06: Shipped 3 features (100% tested, no regressions): **Lead Contact Reveal** — customer phone/email masked in agency Leads/requirement views until that agency submits a quote (owner & admin always see full); **Report Profile** — public (no-login) report button on agency profiles → new Admin "Reports" review queue (Reviewed/Dismissed); **Enquiry Alerts** — each contact enquiry fires a fire-and-forget email to ventcure2025@gmail.com via Emergent-managed Resend (`email_service.py`), never blocking the API.
+- 2026-06: Added editable public content system — **About Us**, **Contact Us**, **FAQ** pages now dynamic from DB with a full **Admin editing suite**: About (Save Draft → Preview → Publish), Contact info, FAQ CRUD + reorder + publish/unpublish + search, and an **Enquiries inbox**. Seeded via idempotent `ensure_content()`.
+- 2026-06: Fixed quote-acceptance flow tests to self-seed a QUOTED requirement (44/44 pass). Optimized `/admin/requirements` and `/admin/documents/pending` N+1 queries. Deployment readiness check: PASS, no blockers.
 
 ## Backlog (P1/P2)
 - P1: Razorpay live integration (keys), customer↔agency chat UI (backend messages exist), attendance QR/GPS capture UI, SEO location landing pages
