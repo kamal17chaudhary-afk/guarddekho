@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import api from "@/lib/api";
 
 const AuthContext = createContext(null);
@@ -29,19 +29,24 @@ export function AuthProvider({ children }) {
     checkAuth();
   }, [checkAuth]);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try { await api.post("/auth/logout"); } catch (e) { console.error("Logout request failed", e); }
     setUser(null);
     window.location.href = "/";
-  };
+  }, []);
 
-  const setActiveRole = async (role) => {
+  const setActiveRole = useCallback(async (role) => {
     await api.post("/auth/active-role", { role });
     setUser((u) => ({ ...u, active_role: role }));
-  };
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, setUser, loading, checkAuth, logout, setActiveRole }),
+    [user, loading, checkAuth, logout, setActiveRole]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, checkAuth, logout, setActiveRole }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
