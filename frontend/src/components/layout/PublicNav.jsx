@@ -49,6 +49,7 @@ export default function PublicNav() {
           ) : (
             <>
               <Button variant="ghost" className="text-navy-700 hover:text-brand" onClick={() => navigate("/login")} data-testid="nav-login-btn">Log in</Button>
+              <Button variant="outline" className="border-brand text-brand hover:bg-brand hover:text-white bg-transparent" onClick={() => navigate("/register-agency")} data-testid="nav-register-agency-btn">Register Agency</Button>
               <Button className="bg-brand hover:bg-brand-600 text-white" onClick={() => navigate("/login")} data-testid="nav-getstarted-btn">Get Started</Button>
             </>
           )}
@@ -65,7 +66,10 @@ export default function PublicNav() {
           {user ? (
             <Link to={dashPath}><Button className="w-full bg-navy-900">Dashboard</Button></Link>
           ) : (
-            <Button className="w-full bg-brand hover:bg-brand-600" onClick={() => navigate("/login")}>Get Started</Button>
+            <div className="space-y-2">
+              <Button variant="outline" className="w-full border-brand text-brand bg-transparent" onClick={() => { setOpen(false); navigate("/register-agency"); }} data-testid="nav-mobile-register-agency">Register Agency</Button>
+              <Button className="w-full bg-brand hover:bg-brand-600" onClick={() => { setOpen(false); navigate("/login"); }}>Get Started</Button>
+            </div>
           )}
         </div>
       )}

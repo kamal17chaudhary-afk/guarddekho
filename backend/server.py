@@ -897,6 +897,68 @@ class AgencyIn(BaseModel):
     response_time_mins: Optional[int] = 60
 
 
+class AgencySignupIn(BaseModel):
+    account: Optional[dict] = None  # {name, email, password} for new owners
+    agency: AgencyIn
+
+
+async def _get_optional_user(session_token, authorization):
+    token = session_token or (authorization.split(" ", 1)[1] if authorization and authorization.startswith("Bearer ") else None)
+    if not token:
+        return None
+    sess = await db.user_sessions.find_one({"session_token": token})
+    if not sess:
+        return None
+    return await db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0})
+
+
+@api.post("/agencies/signup")
+async def agency_signup(body: AgencySignupIn, response: Response,
+                        session_token: Optional[str] = Cookie(None),
+                        authorization: Optional[str] = Header(None)):
+    """Public: create account (if new) + agency + session in one step."""
+    user = await _get_optional_user(session_token, authorization)
+    if not user:
+        acc = body.account or {}
+        email = (acc.get("email") or "").lower().strip()
+        password = acc.get("password") or ""
+        name = (acc.get("name") or "").strip()
+        if "@" not in email or "." not in email:
+            raise HTTPException(status_code=400, detail="Please enter a valid email address")
+        if len(password) < 6:
+            raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+        if await db.users.find_one({"email": email}):
+            raise HTTPException(status_code=400, detail="An account with this email already exists. Please log in first, then register your agency.")
+        user_id = uid("user")
+        roles = ["admin", "customer"] if email == ADMIN_EMAIL else ["customer"]
+        await db.users.insert_one({
+            "user_id": user_id, "email": email, "name": name or email.split("@")[0],
+            "picture": None, "roles": roles, "active_role": roles[0], "phone": None,
+            "password_hash": hash_password(password), "created_at": now_iso(),
+        })
+        user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if await get_my_agency(user):
+        raise HTTPException(status_code=400, detail="You already have an agency profile")
+    doc = body.agency.model_dump()
+    total = doc.get("available_guards") or (doc.get("male_guards", 0) + doc.get("female_guards", 0))
+    ref_id = f"GD-AGENCY-{uuid.uuid4().hex[:6].upper()}"
+    doc.update({"id": uid("ag"), "owner_user_id": user["user_id"], "reference_id": ref_id,
+                "verification_status": "PENDING", "verified": False,
+                "psara_status": "PENDING", "gst_verified": False,
+                "total_guards": total, "rating": 0, "contracts_completed": 0,
+                "response_rate": 90, "subscription_plan": "FREE", "featured": False,
+                "management_team": [], "client_categories": [], "created_at": now_iso()})
+    await db.agencies.insert_one(doc)
+    roles = user.get("roles", [])
+    if "agency" not in roles:
+        roles.append("agency")
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"roles": roles, "active_role": "agency"}})
+    await create_session(user["user_id"], response)
+    await notify_admins("verification", "New agency registered", f"{doc['name']} ({ref_id}) awaits verification.")
+    return {"ok": True, "reference_id": ref_id, "agency_id": doc["id"],
+            "user": await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "password_hash": 0})}
+
+
 @api.post("/agencies")
 async def register_agency(body: AgencyIn, user: dict = Depends(get_current_user)):
     if await get_my_agency(user):

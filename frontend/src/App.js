@@ -1,4 +1,5 @@
 import "@/App.css";
+import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/context/AuthContext";
@@ -61,6 +62,7 @@ function Public({ children }) {
 
 function AppRouter() {
   const location = useLocation();
+  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" in window ? "instant" : "auto" }); }, [location.pathname]);
   if (location.hash?.includes("session_id=")) return <AuthCallback />;
 
   return (
@@ -91,7 +93,8 @@ function AppRouter() {
 
       <Route path="/agency" element={<ProtectedRoute><AgencyDashboard /></ProtectedRoute>} />
       <Route path="/agency/leads" element={<ProtectedRoute role="agency"><Leads /></ProtectedRoute>} />
-      <Route path="/agency/register" element={<ProtectedRoute><AgencyRegister /></ProtectedRoute>} />
+      <Route path="/agency/register" element={<AgencyRegister />} />
+      <Route path="/register-agency" element={<AgencyRegister />} />
       <Route path="/agency/my-leads" element={<ProtectedRoute role="agency"><AgencyMyLeads /></ProtectedRoute>} />
       <Route path="/agency/quotes" element={<ProtectedRoute role="agency"><AgencyQuotes /></ProtectedRoute>} />
       <Route path="/agency/guards" element={<ProtectedRoute role="agency"><Guards /></ProtectedRoute>} />
