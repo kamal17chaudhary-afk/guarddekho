@@ -26,7 +26,7 @@ export default function PublicNav() {
   const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const dashPath = user?.roles?.includes("admin") && user?.active_role === "admin" ? "/admin"
+  const dashPath = user?.roles?.includes("admin") ? "/admin"
     : user?.roles?.includes("agency") && user?.active_role === "agency" ? "/agency" : "/dashboard";
 
   return (

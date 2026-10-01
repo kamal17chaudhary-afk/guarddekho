@@ -4,6 +4,7 @@ import { Check, ArrowRight } from "lucide-react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { inr } from "@/components/common";
+import Seo from "@/components/Seo";
 
 export default function Pricing() {
   const navigate = useNavigate();
@@ -12,6 +13,10 @@ export default function Pricing() {
 
   return (
     <div>
+      <Seo
+        title="Agency Subscription Plans & Pricing | GuardDekho.com"
+        description="Transparent subscription plans for security agencies on GuardDekho.com. Get more leads, featured listings and management tools to grow your security business in India."
+      />
       <section className="bg-navy-900 text-white">
         <div className="max-w-7xl mx-auto px-6 py-16 text-center">
           <span className="brand-label text-brand">Agency Subscriptions</span>

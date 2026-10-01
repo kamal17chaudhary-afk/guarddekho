@@ -10,6 +10,7 @@ import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Stars, VerifiedBadge, inr } from "@/components/common";
+import Seo, { SITE_URL } from "@/components/Seo";
 
 const CATEGORY_ICONS = { "Security Guards": ShieldCheck, "Industrial Security": Factory, "Commercial Security": Building2, "Technology Security": Cctv, "Special Services": Siren };
 
@@ -27,23 +28,36 @@ export default function Home() {
   const [stats, setStats] = useState({});
   const [cats, setCats] = useState([]);
   const [featured, setFeatured] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [services, setServices] = useState([]);
+  const [cityOpen, setCityOpen] = useState(false);
   const [form, setForm] = useState({ location: "", requirement: "", guards: "", start: "", duration: "" });
 
   useEffect(() => {
     api.get("/stats").then((r) => setStats(r.data)).catch(() => {});
-    api.get("/services").then((r) => setCats(r.data)).catch(() => {});
+    api.get("/services").then((r) => { setCats(r.data); setServices([...new Set(r.data.flatMap((c) => c.services || []))]); }).catch(() => {});
+    api.get("/cities").then((r) => setCities([...new Set((Array.isArray(r.data) ? r.data : []).map((c) => (typeof c === "string" ? c : c.city)).filter(Boolean))])).catch(() => {});
     api.get("/agencies").then((r) => setFeatured(r.data.slice(0, 3))).catch(() => {});
   }, []);
 
   const search = () => {
     const p = new URLSearchParams();
-    if (form.location) p.set("city", form.location);
+    const loc = form.location.trim();
+    if (loc) p.set(/^\d{6}$/.test(loc) ? "pincode" : "city", loc);
     if (form.requirement) p.set("category", form.requirement);
+    if (form.guards) p.set("guards", String(form.guards).trim());
+    if (form.start) p.set("start", form.start);
+    if (form.duration) p.set("duration", form.duration.trim());
     navigate(`/agencies?${p.toString()}`);
   };
 
   return (
     <div>
+      <Seo
+        title="GuardDekho.com | Security Guard Marketplace in India"
+        description="GuardDekho.com is a security guard marketplace connecting customers with verified security agencies and security guards across India. Post a requirement, compare PSARA-verified agencies and hire in minutes."
+        canonical={`${SITE_URL}/`}
+      />
       {/* HERO */}
       <section className="relative overflow-hidden bg-navy-900">
         <div className="absolute inset-0 opacity-20"
@@ -58,7 +72,7 @@ export default function Home() {
               Find Verified Security<br />Services <span className="text-brand">Near You</span>
             </h1>
             <p className="mt-6 text-lg text-navy-300 max-w-2xl leading-relaxed">
-              Compare verified security agencies, get competitive quotations and manage your complete security requirement from one platform.
+              <strong className="text-white font-semibold">GuardDekho.com is a security guard marketplace connecting customers with verified security agencies and security guards in India.</strong> Compare quotations and manage your complete security requirement from one platform.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Button size="lg" className="bg-brand hover:bg-brand-600 text-white font-semibold h-12 px-7" onClick={() => navigate("/post-requirement")} data-testid="hero-get-quote-btn">
@@ -74,13 +88,33 @@ export default function Home() {
           <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.15 }}
             className="mt-12 bg-white rounded-2xl shadow-2xl p-5 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
             <Field icon={MapPin} label="Location / Pincode">
-              <Input placeholder="Ahmedabad" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} data-testid="search-location" className="border-navy-200" />
+              <div className="relative">
+                <Input placeholder="City or 6-digit pincode" value={form.location}
+                  onChange={(e) => { setForm({ ...form, location: e.target.value }); setCityOpen(true); }}
+                  onFocus={() => setCityOpen(true)} onBlur={() => setTimeout(() => setCityOpen(false), 150)}
+                  data-testid="search-location" className="border-navy-200" autoComplete="off" />
+                {cityOpen && !/^\d+$/.test(form.location) && (() => {
+                  const q = form.location.trim().toLowerCase();
+                  const list = cities.filter((c) => !q || c.toLowerCase().includes(q)).slice(0, 8);
+                  return list.length ? (
+                    <ul className="absolute z-30 left-0 right-0 mt-1 bg-white border border-navy-200 rounded-md shadow-lg max-h-56 overflow-auto" data-testid="city-suggestions">
+                      {list.map((c) => (
+                        <li key={c} onMouseDown={(e) => { e.preventDefault(); setForm({ ...form, location: c }); setCityOpen(false); }}
+                          className="px-3 py-2 text-sm text-navy-900 hover:bg-navy-50 active:bg-navy-100 cursor-pointer">{c}</li>
+                      ))}
+                    </ul>
+                  ) : null;
+                })()}
+              </div>
             </Field>
             <Field icon={ShieldCheck} label="Requirement">
-              <Input placeholder="Society Security" value={form.requirement} onChange={(e) => setForm({ ...form, requirement: e.target.value })} data-testid="search-requirement" className="border-navy-200" />
+              <select value={form.requirement} onChange={(e) => setForm({ ...form, requirement: e.target.value })} data-testid="search-requirement" className="flex h-10 w-full rounded-md border border-navy-200 bg-white px-3 py-2 text-sm text-navy-900">
+                <option value="">Select requirement</option>
+                {services.map((sv) => <option key={sv} value={sv}>{sv}</option>)}
+              </select>
             </Field>
             <Field icon={Users} label="Guards">
-              <Input placeholder="10" value={form.guards} onChange={(e) => setForm({ ...form, guards: e.target.value })} data-testid="search-guards" className="border-navy-200" />
+              <Input type="number" min="1" inputMode="numeric" placeholder="10" value={form.guards} onChange={(e) => setForm({ ...form, guards: e.target.value })} data-testid="search-guards" className="border-navy-200" />
             </Field>
             <Field icon={Calendar} label="Start Date">
               <Input type="date" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} data-testid="search-start" className="border-navy-200" />

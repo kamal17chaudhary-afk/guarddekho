@@ -1,0 +1,24 @@
+# GuardDekho.com — robots.txt
+User-agent: *
+Allow: /
+
+# Private / authenticated areas — not useful for search
+Disallow: /login
+Disallow: /dashboard
+Disallow: /post-requirement
+Disallow: /requirements
+Disallow: /contracts
+Disallow: /invoices
+Disallow: /incidents
+Disallow: /replacements
+Disallow: /agency/leads
+Disallow: /agency/my-leads
+Disallow: /agency/quotes
+Disallow: /agency/guards
+Disallow: /agency/contracts
+Disallow: /agency/invoices
+Disallow: /agency/profile
+Disallow: /admin
+Disallow: /admin/
+
+Sitemap: https://guarddekho.com/sitemap.xml

@@ -6,6 +6,7 @@ import {
   Building2, GraduationCap, BadgeCheck, Star, Clock, Flag, AlertTriangle,
 } from "lucide-react";
 import api from "@/lib/api";
+import Seo, { SITE_URL } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -82,6 +83,20 @@ export default function AgencyProfile() {
 
   return (
     <div>
+      <Seo
+        title={`${a.name} — Security Agency${a.location ? ` in ${a.location}` : ""} | GuardDekho.com`}
+        description={`${a.name} is a security agency${a.location ? ` in ${a.location}` : ""} listed on GuardDekho.com. View services, ratings, PSARA/GST compliance and request a quotation.`}
+        canonical={`${SITE_URL}/agencies/${id}`}
+        type="profile"
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "LocalBusiness",
+          name: a.name,
+          url: `${SITE_URL}/agencies/${id}`,
+          address: a.location ? { "@type": "PostalAddress", addressLocality: a.location, addressCountry: "IN" } : undefined,
+          aggregateRating: a.rating ? { "@type": "AggregateRating", ratingValue: a.rating, reviewCount: a.reviews_count || 1 } : undefined,
+        }}
+      />
       <section className="bg-navy-900 text-white">
         <div className="max-w-6xl mx-auto px-6 py-10">
           <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-navy-300 hover:text-white text-sm mb-6"><ArrowLeft size={16} /> Back</button>

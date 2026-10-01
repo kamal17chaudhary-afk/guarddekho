@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://guarddekho.com/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://guarddekho.com/agencies</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://guarddekho.com/services</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://guarddekho.com/agency/register</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://guarddekho.com/how-it-works</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://guarddekho.com/pricing</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://guarddekho.com/for-agencies</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://guarddekho.com/for-businesses</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://guarddekho.com/about</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://guarddekho.com/contact</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://guarddekho.com/faq</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://guarddekho.com/legal/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://guarddekho.com/legal/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://guarddekho.com/legal/refund</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+
+  <!-- City landing pages (security agencies by city) -->
+  <url><loc>https://guarddekho.com/agencies?city=Mumbai</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Delhi</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Bangalore</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Hyderabad</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Pune</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Chennai</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Kolkata</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Gurgaon</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Noida</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://guarddekho.com/agencies?city=Ahmedabad</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+</urlset>

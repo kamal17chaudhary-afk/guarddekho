@@ -5,8 +5,26 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" type="image/webp" href="%PUBLIC_URL%/guarddekho-logo.webp" />
         <link rel="apple-touch-icon" href="%PUBLIC_URL%/guarddekho-logo.webp" />
-        <meta name="theme-color" content="#000000" />
-        <meta name="description" content="GuardDekho.com — India's Verified Security Guard Marketplace. Find, compare, hire and manage PSARA-verified security agencies." />
+        <meta name="theme-color" content="#0a1a33" />
+        <meta name="description" content="GuardDekho.com is a security guard marketplace connecting customers with verified security agencies and security guards across India. Find, compare, hire and manage PSARA-verified agencies." />
+        <meta name="robots" content="index, follow" />
+        <meta name="keywords" content="security guard marketplace, security agencies India, hire security guards, PSARA verified agencies, security services, bouncer, CCTV, armed guards" />
+        <link rel="canonical" href="https://guarddekho.com/" />
+
+        <!-- Open Graph -->
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="GuardDekho.com" />
+        <meta property="og:title" content="GuardDekho.com | Security Guard Marketplace in India" />
+        <meta property="og:description" content="GuardDekho.com connects customers with verified security agencies and security guards across India. Find, compare, hire and manage PSARA-verified agencies." />
+        <meta property="og:url" content="https://guarddekho.com/" />
+        <meta property="og:image" content="https://guarddekho.com/guarddekho-logo.webp" />
+
+        <!-- Twitter -->
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="GuardDekho.com | Security Guard Marketplace in India" />
+        <meta name="twitter:description" content="Find, compare and hire verified security agencies and guards across India on GuardDekho.com." />
+        <meta name="twitter:image" content="https://guarddekho.com/guarddekho-logo.webp" />
+
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" rel="stylesheet" />
@@ -23,12 +41,61 @@
         work correctly both with client-side routing and a non-root public URL.
         Learn how to configure a non-root public URL by running `npm run build`.
         -->
-        <title>GuardDekho.com | Security Guard Marketplace</title>
+        <title>GuardDekho.com | Security Guard Marketplace in India</title>
+
+        <!-- Organization structured data -->
+        <script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          "name": "GuardDekho.com",
+          "legalName": "Vent Cure Hospitality LLP",
+          "url": "https://guarddekho.com/",
+          "logo": "https://guarddekho.com/guarddekho-logo.webp",
+          "description": "GuardDekho.com is a security guard marketplace connecting customers with verified security agencies and security guards across India.",
+          "areaServed": "IN",
+          "sameAs": []
+        }
+        </script>
+
+        <!-- WebSite structured data with Sitelinks SearchBox -->
+        <script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          "name": "GuardDekho",
+          "alternateName": "GuardDekho.com",
+          "url": "https://guarddekho.com/",
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://guarddekho.com/agencies?city={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        }
+        </script>
+
         <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
         <script src="https://assets.emergent.sh/scripts/emergent-main.js"></script>
     </head>
     <body>
-        <noscript>You need to enable JavaScript to run this app.</noscript>
+        <noscript>
+            <h1>GuardDekho.com — Security Guard Marketplace in India</h1>
+            <p>GuardDekho.com is a security guard marketplace connecting customers with verified security agencies and security guards across India. Post your requirement, compare quotations from PSARA-verified agencies, hire and manage everything from one dashboard.</p>
+            <nav>
+                <a href="/">Home</a> |
+                <a href="/agencies">Find Security Guards &amp; Agencies</a> |
+                <a href="/services">Security Services</a> |
+                <a href="/agency/register">Register Your Agency</a> |
+                <a href="/how-it-works">How It Works</a> |
+                <a href="/pricing">Pricing</a> |
+                <a href="/for-agencies">For Agencies</a> |
+                <a href="/for-businesses">For Businesses</a> |
+                <a href="/about">About Us</a> |
+                <a href="/contact">Contact Us</a> |
+                <a href="/faq">FAQ</a>
+            </nav>
+            <p>Please enable JavaScript for the full interactive experience.</p>
+        </noscript>
         <div id="root"></div>
         <!--
       This HTML file is a template.

@@ -200,10 +200,12 @@ async def process_session(request: Request, response: Response):
     if existing:
         user_id = existing["user_id"]
         roles = existing.get("roles", ["customer"])
+        upd = {"name": data.get("name"), "picture": data.get("picture")}
         if email == ADMIN_EMAIL and "admin" not in roles:
             roles.append("admin")
-        await db.users.update_one({"user_id": user_id}, {"$set": {
-            "name": data.get("name"), "picture": data.get("picture"), "roles": roles}})
+            upd["active_role"] = "admin"   # granting admin must also switch the active portal, or the UI keeps showing /dashboard
+        upd["roles"] = roles
+        await db.users.update_one({"user_id": user_id}, {"$set": upd})
     else:
         user_id = uid("user")
         roles = ["admin", "customer"] if email == ADMIN_EMAIL else ["customer"]
@@ -290,7 +292,7 @@ async def login(body: LoginIn, response: Response):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     await create_session(user["user_id"], response)
     if email == ADMIN_EMAIL and "admin" not in user.get("roles", []):
-        await db.users.update_one({"user_id": user["user_id"]}, {"$addToSet": {"roles": "admin"}})
+        await db.users.update_one({"user_id": user["user_id"]}, {"$addToSet": {"roles": "admin"}, "$set": {"active_role": "admin"}})
     return await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "password_hash": 0})
 
 

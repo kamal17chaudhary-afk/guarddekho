@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Building2, Upload, X, Loader2, ArrowLeft, ArrowRight, CheckCircle2, Copy } from "lucide-react";
 import api from "@/lib/api";
+import Seo from "@/components/Seo";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,18 @@ const STEPS = ["Company", "Business & Licence", "Address & Areas", "Services & M
 const emailOk = (v) => /^\S+@\S+\.\S+$/.test(v);
 const mobileOk = (v) => /^[6-9]\d{9}$/.test(String(v).replace(/\s/g, ""));
 const pinOk = (v) => /^\d{6}$/.test(v);
+
+// Field + error components live at MODULE scope on purpose. Declaring them inside
+// AgencyRegister() made them a new component type on every render, so React remounted
+// every <Input> on each keystroke -> focus lost -> mobile keyboard closed.
+const Err = ({ k, errs }) => errs[k] ? <p className="text-xs text-red-500 mt-1" data-testid={`err-${k}`}>❌ {errs[k]}</p> : null;
+const F = ({ label, k, type = "text", req, ph, full, f, errs, set }) => (
+  <div className={full ? "sm:col-span-2" : ""}>
+    <Label className="text-xs font-semibold text-navy-600">{label}{req && " *"}</Label>
+    <Input type={type} className={`mt-1 ${errs[k] ? "border-red-400" : ""}`} placeholder={ph} value={f[k]} onChange={(e) => set(k, e.target.value)} data-testid={`ar-${k}`} />
+    <Err k={k} errs={errs} />
+  </div>
+);
 
 export default function AgencyRegister() {
   const navigate = useNavigate();
@@ -131,17 +144,12 @@ export default function AgencyRegister() {
     );
   }
 
-  const Err = ({ k }) => errs[k] ? <p className="text-xs text-red-500 mt-1" data-testid={`err-${k}`}>❌ {errs[k]}</p> : null;
-  const F = ({ label, k, type = "text", req, ph, full }) => (
-    <div className={full ? "sm:col-span-2" : ""}>
-      <Label className="text-xs font-semibold text-navy-600">{label}{req && " *"}</Label>
-      <Input type={type} className={`mt-1 ${errs[k] ? "border-red-400" : ""}`} placeholder={ph} value={f[k]} onChange={(e) => set(k, e.target.value)} data-testid={`ar-${k}`} />
-      <Err k={k} />
-    </div>
-  );
-
   return (
     <div className="min-h-screen bg-navy-50">
+      <Seo
+        title="Register Your Security Agency — Free Listing | GuardDekho.com"
+        description="Register your security agency on GuardDekho.com to get verified, receive qualified leads and win contracts. Free multi-step signup with PSARA/GST document upload."
+      />
       <div className="bg-navy-900 text-white">
         <div className="max-w-3xl mx-auto px-6 py-8">
           <button onClick={() => navigate(-1)} className="inline-flex items-center gap-1 text-sm text-navy-300 hover:text-white mb-3"><ArrowLeft size={16} /> Back</button>
@@ -158,13 +166,13 @@ export default function AgencyRegister() {
         <div className="bg-white border border-navy-200 rounded-xl p-6" data-testid="agency-register-form">
           {step === 0 && (<div className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
-              <F label="Agency / Company Name" k="name" req />
-              <F label="Owner / Director Name" k="owner_name" req />
-              <F label="Contact Person" k="contact_person" />
-              <F label="Mobile Number" k="mobile" req ph="10-digit mobile" />
-              <F label="Email" k="email" req type="email" />
-              {!user && <F label="Password" k="password" req type="password" ph="min 6 characters" />}
-              <F label="Year Established" k="established_year" type="number" />
+              <F f={f} errs={errs} set={set} label="Agency / Company Name" k="name" req />
+              <F f={f} errs={errs} set={set} label="Owner / Director Name" k="owner_name" req />
+              <F f={f} errs={errs} set={set} label="Contact Person" k="contact_person" />
+              <F f={f} errs={errs} set={set} label="Mobile Number" k="mobile" req ph="10-digit mobile" />
+              <F f={f} errs={errs} set={set} label="Email" k="email" req type="email" />
+              {!user && <F f={f} errs={errs} set={set} label="Password" k="password" req type="password" ph="min 6 characters" />}
+              <F f={f} errs={errs} set={set} label="Year Established" k="established_year" type="number" />
             </div>
             <div className="flex items-center gap-4">
               <div className="w-20 h-20 rounded-xl border border-navy-200 bg-navy-50 flex items-center justify-center overflow-hidden shrink-0">
@@ -182,22 +190,22 @@ export default function AgencyRegister() {
           {step === 1 && (<div className="grid sm:grid-cols-2 gap-4">
             <div><Label className="text-xs font-semibold text-navy-600">Business Type</Label>
               <Select value={f.business_type} onValueChange={(v) => set("business_type", v)}><SelectTrigger className="mt-1" data-testid="ar-business_type"><SelectValue placeholder="Select" /></SelectTrigger><SelectContent>{BIZ_TYPES.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select></div>
-            <F label="Company Registration Number" k="registration_number" />
-            <F label="PAN Number" k="pan" ph="ABCDE1234F" />
-            <F label="GST Number" k="gst_number" />
-            <F label="PSARA Licence Number" k="psara_number" />
-            <F label="PSARA Licence Expiry" k="license_validity" type="date" />
-            <F label="Years of Experience" k="years_experience" type="number" />
-            <F label="Price / guard / month (₹)" k="price_per_guard_month" type="number" />
+            <F f={f} errs={errs} set={set} label="Company Registration Number" k="registration_number" />
+            <F f={f} errs={errs} set={set} label="PAN Number" k="pan" ph="ABCDE1234F" />
+            <F f={f} errs={errs} set={set} label="GST Number" k="gst_number" />
+            <F f={f} errs={errs} set={set} label="PSARA Licence Number" k="psara_number" />
+            <F f={f} errs={errs} set={set} label="PSARA Licence Expiry" k="license_validity" type="date" />
+            <F f={f} errs={errs} set={set} label="Years of Experience" k="years_experience" type="number" />
+            <F f={f} errs={errs} set={set} label="Price / guard / month (₹)" k="price_per_guard_month" type="number" />
           </div>)}
 
           {step === 2 && (<div className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
-              <F label="Office Address" k="address" req full />
-              <F label="State" k="state" req />
-              <F label="City" k="city" req />
-              <F label="District" k="district" />
-              <F label="Pincode" k="pincode" req ph="6 digits" />
+              <F f={f} errs={errs} set={set} label="Office Address" k="address" req full />
+              <F f={f} errs={errs} set={set} label="State" k="state" req />
+              <F f={f} errs={errs} set={set} label="City" k="city" req />
+              <F f={f} errs={errs} set={set} label="District" k="district" />
+              <F f={f} errs={errs} set={set} label="Pincode" k="pincode" req ph="6 digits" />
             </div>
             <p className="brand-label text-navy-400 pt-2">Service areas (used for lead matching)</p>
             <div className="grid sm:grid-cols-2 gap-4">
@@ -217,17 +225,17 @@ export default function AgencyRegister() {
                     className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${on ? "bg-brand text-white border-brand" : "border-navy-300 text-navy-700 hover:border-brand"}`}
                     data-testid={`svc-${o.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`}>{o}</button>); })}
               </div>
-              <Err k="services" />
+              <Err errs={errs} k="services" />
             </div>
             <div>
               <Label className="text-xs font-semibold text-navy-600">Manpower</Label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-2">
-                <F label="Male Guards" k="male_guards" type="number" />
-                <F label="Female Guards" k="female_guards" type="number" />
-                <F label="Supervisors" k="supervisors" type="number" />
-                <F label="Bouncers" k="bouncers" type="number" />
-                <F label="Armed Personnel" k="armed_personnel" type="number" />
-                <F label="Available Guards" k="available_guards" type="number" />
+                <F f={f} errs={errs} set={set} label="Male Guards" k="male_guards" type="number" />
+                <F f={f} errs={errs} set={set} label="Female Guards" k="female_guards" type="number" />
+                <F f={f} errs={errs} set={set} label="Supervisors" k="supervisors" type="number" />
+                <F f={f} errs={errs} set={set} label="Bouncers" k="bouncers" type="number" />
+                <F f={f} errs={errs} set={set} label="Armed Personnel" k="armed_personnel" type="number" />
+                <F f={f} errs={errs} set={set} label="Available Guards" k="available_guards" type="number" />
               </div>
             </div>
           </div>)}

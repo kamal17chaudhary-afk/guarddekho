@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ShieldCheck, Factory, Building2, Cctv, Siren, ArrowRight } from "lucide-react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import Seo from "@/components/Seo";
 
 const ICONS = { "Security Guards": ShieldCheck, "Industrial Security": Factory, "Commercial Security": Building2, "Technology Security": Cctv, "Special Services": Siren };
 const IMAGES = {
@@ -16,6 +17,10 @@ export default function Services() {
   useEffect(() => { api.get("/services").then((r) => setCats(r.data)).catch(() => {}); }, []);
   return (
     <div>
+      <Seo
+        title="Security Services — Guards, CCTV, Industrial & Commercial | GuardDekho.com"
+        description="Explore every security service on GuardDekho.com — manned guarding, industrial and commercial security, CCTV, access control and special services from verified agencies across India."
+      />
       <section className="bg-navy-900 text-white">
         <div className="max-w-7xl mx-auto px-6 py-16">
           <span className="brand-label text-brand">Security Services</span>

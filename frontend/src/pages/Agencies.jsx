@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
-import { MapPin, Users, Clock, Award, GitCompare, Eye, Send, SlidersHorizontal, X } from "lucide-react";
+import { MapPin, Users, Clock, Award, GitCompare, Eye, Send, SlidersHorizontal, X, ChevronDown } from "lucide-react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Stars, VerifiedBadge, StatusPill, inr, LoadingScreen, EmptyState } from "@/components/common";
+import Seo from "@/components/Seo";
 
 export default function Agencies() {
   const [params, setParams] = useSearchParams();
@@ -19,16 +20,27 @@ export default function Agencies() {
   const [cats, setCats] = useState([]);
   const [compare, setCompare] = useState([]);
   const [showCompare, setShowCompare] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false); // collapsed on phones; always open on lg+
 
   const [filters, setFilters] = useState({
     city: params.get("city") || "", category: params.get("category") || "",
     verified: false, min_rating: "", sort: "rating",
   });
+  // Everything the homepage search collected, so the user sees what they asked for.
+  const req = {
+    pincode: params.get("pincode") || "", guards: Number(params.get("guards")) || 0,
+    start: params.get("start") || "", duration: params.get("duration") || "",
+  };
+  const reqSummary = [filters.city || req.pincode, filters.category, req.guards ? `${req.guards} guards` : "",
+    req.start ? `from ${req.start}` : "", req.duration].filter(Boolean).join(" \u00b7 ");
+  // Only agencies that can staff the request (agencies with no capacity figure are kept).
+  const shown = req.guards ? agencies.filter((ag) => !ag.available_guards || Number(ag.available_guards) >= req.guards) : agencies;
 
   const load = useCallback(async () => {
     setLoading(true);
     const q = {};
     if (filters.city) q.city = filters.city;
+    if (params.get("pincode")) q.pincode = params.get("pincode");
     if (filters.category) q.category = filters.category;
     if (filters.verified) q.verified = true;
     if (filters.min_rating) q.min_rating = filters.min_rating;
@@ -49,11 +61,20 @@ export default function Agencies() {
 
   return (
     <div>
+      <Seo
+        title={filters.city
+          ? `Security Guards & Agencies in ${filters.city} | GuardDekho.com`
+          : "Find Security Guards & Verified Agencies in India | GuardDekho.com"}
+        description={filters.city
+          ? `Compare and hire PSARA-verified security agencies and security guards in ${filters.city}. View ratings, pricing and compliance on GuardDekho.com.`
+          : "Browse and compare verified security agencies and security guards across India. Filter by city, service and rating, then hire in minutes on GuardDekho.com."}
+      />
       <section className="bg-navy-900 text-white">
         <div className="max-w-7xl mx-auto px-6 py-12">
           <span className="brand-label text-brand">Find Security Agency</span>
           <h1 className="mt-2 font-heading text-3xl sm:text-4xl font-extrabold tracking-tighter">Verified security agencies {filters.city && `in ${filters.city}`}</h1>
-          <p className="mt-2 text-navy-300">{agencies.length} agencies available</p>
+          <p className="mt-2 text-navy-300">{shown.length} agencies available</p>
+          {reqSummary && <p className="mt-1 text-sm text-brand" data-testid="search-summary">Your search: {reqSummary}</p>}
         </div>
       </section>
 
@@ -61,7 +82,16 @@ export default function Agencies() {
         {/* Filters */}
         <aside className="lg:col-span-1 space-y-6">
           <div className="bg-white border border-navy-200 rounded-xl p-5">
-            <div className="flex items-center gap-2 mb-4 text-navy-900 font-heading font-semibold"><SlidersHorizontal size={16} /> Filters</div>
+            <button type="button" onClick={() => setFiltersOpen((o) => !o)} data-testid="filters-toggle"
+              className="w-full flex items-center justify-between text-navy-900 font-heading font-semibold lg:pointer-events-none">
+              <span className="flex items-center gap-2"><SlidersHorizontal size={16} /> Filters
+                {(filters.city || filters.category || filters.verified) && (
+                  <span className="lg:hidden text-[11px] font-normal text-navy-500">({[filters.city, filters.category, filters.verified && "Verified"].filter(Boolean).join(", ")})</span>
+                )}
+              </span>
+              <ChevronDown size={18} className={`lg:hidden transition-transform ${filtersOpen ? "rotate-180" : ""}`} />
+            </button>
+            <div className={`${filtersOpen ? "block" : "hidden"} lg:block mt-4`} data-testid="filters-body">
             <label className="text-xs font-semibold text-navy-600">City</label>
             <Select value={filters.city || "all"} onValueChange={(v) => setFilters({ ...filters, city: v === "all" ? "" : v })}>
               <SelectTrigger className="mt-1" data-testid="filter-city"><SelectValue placeholder="All cities" /></SelectTrigger>
@@ -92,16 +122,17 @@ export default function Agencies() {
               <span className="text-sm text-navy-700">Verified only</span>
             </label>
             <Button variant="outline" className="w-full mt-5 border-navy-300" onClick={() => setFilters({ city: "", category: "", verified: false, min_rating: "", sort: "rating" })}>Clear filters</Button>
+            </div>
           </div>
         </aside>
 
         {/* Results */}
         <div className="lg:col-span-3">
-          {loading ? <LoadingScreen /> : agencies.length === 0 ? (
+          {loading ? <LoadingScreen /> : shown.length === 0 ? (
             <EmptyState icon={Users} title="No agencies found" hint="Try adjusting your filters or search a different city." />
           ) : (
             <div className="grid md:grid-cols-2 gap-5">
-              {agencies.map((a) => (
+              {shown.map((a) => (
                 <div key={a.id} className="card-lift bg-white border border-navy-200 rounded-xl p-5 flex flex-col" data-testid={`agency-card-${a.id}`}>
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-3">

@@ -24,7 +24,7 @@ export default function AuthCallback() {
         setUser(data);
         window.history.replaceState({}, document.title, window.location.pathname);
         const role = data.active_role || (data.roles && data.roles[0]) || "customer";
-        if (role === "admin") navigate("/admin");
+        if (role === "admin" || (data.roles || []).includes("admin")) navigate("/admin");
         else if (role === "agency") navigate("/agency");
         else navigate("/dashboard");
       } catch (e) {

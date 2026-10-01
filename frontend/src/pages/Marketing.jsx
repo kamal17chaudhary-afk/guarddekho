@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import Seo from "@/components/Seo";
 
 function Hero({ eyebrow, title, sub }) {
   return (
@@ -32,6 +33,7 @@ export function HowItWorks() {
   ];
   return (
     <div>
+      <Seo title="How It Works — Hire Security Guards in 4 Steps | GuardDekho.com" description="Learn how GuardDekho.com works: post your requirement, compare verified quotations, hire and sign digitally, then manage guards, attendance and payments from one dashboard." />
       <Hero eyebrow="How It Works" title="Find. Compare. Hire. Manage." sub="A transparent marketplace built specifically for private security services in India." />
       <section className="max-w-5xl mx-auto px-6 py-16 space-y-10">
         {steps.map(([Icon, t, d], i) => (
@@ -60,6 +62,7 @@ export function ForAgencies() {
   ];
   return (
     <div>
+      <Seo title="For Security Agencies — Get Leads & Win Contracts | GuardDekho.com" description="Join GuardDekho.com, India's verified security marketplace. Get qualified leads, submit quotations, manage guards and grow your security agency's revenue." />
       <Hero eyebrow="For Agencies" title="Win more security contracts on GuardDekho" sub="Join India's verified security marketplace. Get leads, submit quotations and manage your entire operation." />
       <section className="max-w-7xl mx-auto px-6 py-16">
         <div className="grid md:grid-cols-2 gap-5">
@@ -103,6 +106,7 @@ export function ForBusinesses() {
   const types = ["Housing Societies", "Hotels", "Hospitals", "Factories", "Warehouses", "Offices", "Schools", "Retail Stores", "Construction", "Events", "Individuals"];
   return (
     <div>
+      <Seo title="For Businesses — Hire Verified Security Agencies | GuardDekho.com" description="From housing societies to factories, hospitals and events — hire trained, verified security guards and agencies across India and manage everything digitally on GuardDekho.com." />
       <Hero eyebrow="For Businesses" title="Secure your premises with verified agencies" sub="From housing societies to factories — hire trained, verified security professionals and manage everything digitally." />
       <section className="max-w-7xl mx-auto px-6 py-16">
         <div className="flex flex-wrap gap-3">
@@ -132,6 +136,7 @@ export function About() {
 
   return (
     <div data-testid="about-page">
+      <Seo title="About GuardDekho.com — India's Security Guard Marketplace" description="About GuardDekho.com, operated by Vent Cure Hospitality LLP — a security guard marketplace connecting customers with verified security agencies and guards across India." />
       <Hero eyebrow="About GuardDekho" title={c.heading || "GuardDekho.com"} sub={c.tagline} />
 
       <section className="max-w-5xl mx-auto px-6 py-14">
@@ -259,6 +264,7 @@ export function Contact() {
 
   return (
     <div data-testid="contact-page">
+      <Seo title="Contact GuardDekho.com — Security Marketplace Support" description="Contact GuardDekho.com for help hiring security agencies or registering your agency. Reach our team by phone, email or WhatsApp, or submit an enquiry online." />
       <Hero eyebrow="Contact" title="Contact GuardDekho" sub={c.intro} />
       <section className="max-w-6xl mx-auto px-6 py-14 grid lg:grid-cols-5 gap-8">
         <div className="lg:col-span-2 space-y-4">
@@ -332,6 +338,19 @@ export function FAQ() {
 
   return (
     <div data-testid="faq-page">
+      <Seo
+        title="FAQ — Security Guard Marketplace Help | GuardDekho.com"
+        description="Frequently asked questions about GuardDekho.com for customers and security agencies — hiring, verification, quotations, pricing and account help."
+        jsonLd={faqs.length ? {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: faqs.slice(0, 20).map((f) => ({
+            "@type": "Question",
+            name: f.question,
+            acceptedAnswer: { "@type": "Answer", text: f.answer },
+          })),
+        } : undefined}
+      />
       <Hero eyebrow="FAQ" title="Frequently asked questions" sub="Answers for customers and security agencies using GuardDekho.com." />
       <section className="max-w-3xl mx-auto px-6 py-14">
         <div className="relative mb-8">
