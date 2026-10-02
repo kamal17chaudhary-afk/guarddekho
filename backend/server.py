@@ -1406,6 +1406,22 @@ async def public_packages():
     return [_pkg_public(p) for p in pkgs]
 
 
+@api.get("/sitemap-agencies.xml")
+async def sitemap_agencies():
+    """Dynamic sitemap of publicly-listed agency profiles (eligible = indexable)."""
+    ags = await db.agencies.find({}, {"_id": 0}).to_list(2000)
+    base = os.environ.get("PUBLIC_SITE_URL", "https://guarddekho.com").rstrip("/")
+    urls = []
+    for a in ags:
+        if listing_eligibility(a)[0]:
+            loc = f"{base}/agencies/{a.get('slug') or a['id']}"
+            urls.append(f"  <url><loc>{loc}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>")
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+           + "\n".join(urls) + "\n</urlset>")
+    return Response(content=xml, media_type="application/xml")
+
+
 @api.get("/admin/packages")
 async def admin_list_packages(user: dict = Depends(require_roles("admin"))):
     return await db.packages.find({"status": {"$ne": "ARCHIVED"}}, {"_id": 0}).sort("sort_order", 1).to_list(100)

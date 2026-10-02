@@ -22,3 +22,4 @@ Disallow: /admin
 Disallow: /admin/
 
 Sitemap: https://guarddekho.com/sitemap.xml
+Sitemap: https://guarddekho.com/api/sitemap-agencies.xml

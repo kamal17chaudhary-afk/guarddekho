@@ -1,0 +1,33 @@
+{
+  "summary": "Phase 1.1 (Admin Agency Management + Package Master + Marketplace Listing Control) verified end-to-end. Backend pytest 13/13 PASS (/app/backend/tests/test_phase_1_1.py). Frontend Playwright verified TESTS 1-11 and regression against Metro Guard Force (slug metro-guard-force, VERIFIED+ACTIVE+listed) and PRO package: enriched /admin/agencies table columns, Manage navigates to /admin/agencies/{id} with all sections, admin_verification_score persists to 5 while rating(4.8)/reviews_count(4) remain unchanged, PRO rename+price (PRO PLUS/1499) persisted then restored, BUSINESS package created via UI and appeared in Assign dropdown with NO redeploy, assigning BUSINESS wrote a 2,499 snapshot into subscription-history (ACTIVE) and marked prior ACTIVE as SUPERSEDED, mutating master BUSINESS price to 5999 did NOT rewrite the historical 2,499 snapshot, listing toggle OFF → listing-not-live + listing-reasons + agency hidden from public /agencies, toggle ON restores it, public profile at /agencies/metro-guard-force renders canonical=https://guarddekho.com/agencies/metro-guard-force and robots=index,follow when eligible / robots=noindex,nofollow when hidden. /pricing public page renders dynamic cards with 'Most Popular' badge from DB.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_phase_1_1.py",
+    "/app/test_reports/pytest/phase_1_1.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is 2280 lines — still well above the 700-line guideline. Phase 1.1 added ~200 more lines to a monolithic file. Recommend extracting agencies, packages, admin-agency-management and uploads into separate APIRouter modules for maintainability.",
+    "GET /api/admin/packages correctly hides ARCHIVED but surfaces INACTIVE — good. admin_create_package rejects duplicate codes with 400; UI should surface this to the operator (currently a silent fail was observed when attempting to recreate an existing BUSINESS code).",
+    "_assign_package correctly snapshots price/currency/billing/commission and sets prior ACTIVE sub to SUPERSEDED without mutating snapshot fields — verified via TEST 7 (master 2499 → 5999 did not rewrite history).",
+    "listing_eligibility is the single source of truth and is called by both /api/agencies (list), /api/agencies/{slug|id} (public detail) and /admin/agencies (enriched) — ensures no drift between admin view and public SEO/visibility.",
+    "AgencyProfile.jsx correctly sets Seo noindex={a.is_listed === false} + canonical uses slug — verified: index,follow when listed, noindex,nofollow when listing_enabled=false. Canonical uses production SITE_URL (guarddekho.com) even in preview, which is correct SEO behavior.",
+    "Minor UX: AdminPackages 'Code / Slug' input is editable on create; server re-slugifies it anyway (slugify(body.code or body.name)). Consider hiding or making read-only to avoid confusion, or echoing the final code back in a toast.",
+    "ensure_phase11() migration seeds FREE/PRO/PREMIUM only when packages collection is empty — idempotent & safe."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_phase_1_1.py",
+    "/app/test_reports/iteration_12.json"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (TESTS 1-11 + regression all verified on Metro Guard Force / PRO)"},
+  "test_credentials": "Admin kamal.17chaudhary@gmail.com / GuardDekho@2026 (from /app/memory/test_credentials.md).",
+  "seed_data_creation": "Pytest BUSINESS package (code business-{uuid6}, price 2499) created and auto-archived in teardown; the fixture mutation to 3999 was left in place by pytest (next run auto-archives). UI test created another BUSINESS (code business-ui-{uuid4}, price 2499) and DEACTIVATED it in teardown (status=INACTIVE because it was/was-not referenced by Metro Guard Force at the time of archive — server auto-switches ARCHIVE→INACTIVE when in_use). State restored: PRO name=PRO, price=10000; Metro Guard Force reassigned back to PRO.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_phase_1_1.py is the Phase-1.1 regression suite. Picks the first is_listed=true agency from /api/admin/agencies for persistence tests; creates/archives a unique-coded BUSINESS package per run. Note: ARCHIVED packages are hidden from /api/admin/packages but legacy test-created BUSINESS packages remain visible as INACTIVE whenever an agency referenced them at the time of archive — these are safe to ignore or manually bulk-ARCHIVE via Mongo if the admin UI gets cluttered."
+}
