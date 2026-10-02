@@ -86,13 +86,14 @@ export default function AgencyProfile() {
       <Seo
         title={`${a.name} — Security Agency${a.location ? ` in ${a.location}` : ""} | GuardDekho.com`}
         description={`${a.name} is a security agency${a.location ? ` in ${a.location}` : ""} listed on GuardDekho.com. View services, ratings, PSARA/GST compliance and request a quotation.`}
-        canonical={`${SITE_URL}/agencies/${id}`}
+        canonical={`${SITE_URL}/agencies/${a.slug || id}`}
         type="profile"
+        noindex={a.is_listed === false}
         jsonLd={{
           "@context": "https://schema.org",
           "@type": "LocalBusiness",
           name: a.name,
-          url: `${SITE_URL}/agencies/${id}`,
+          url: `${SITE_URL}/agencies/${a.slug || id}`,
           address: a.location ? { "@type": "PostalAddress", addressLocality: a.location, addressCountry: "IN" } : undefined,
           aggregateRating: a.rating ? { "@type": "AggregateRating", ratingValue: a.rating, reviewCount: a.reviews_count || 1 } : undefined,
         }}

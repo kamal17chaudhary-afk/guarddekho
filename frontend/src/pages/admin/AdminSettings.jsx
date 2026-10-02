@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Settings, Sliders } from "lucide-react";
+import { Settings, Sliders, Package } from "lucide-react";
 import api from "@/lib/api";
 import DashboardShell from "@/components/layout/DashboardShell";
 import { adminMenu } from "@/config/menus";
@@ -14,13 +15,14 @@ import { LoadingScreen } from "@/components/common";
 const WEIGHT_KEYS = ["location", "category", "manpower", "experience", "rating", "compliance", "response", "price"];
 
 export default function AdminSettings() {
+  const navigate = useNavigate();
   const [cfg, setCfg] = useState(null);
   useEffect(() => { api.get("/admin/config").then((r) => setCfg(r.data)).catch(() => {}); }, []);
   if (!cfg) return <DashboardShell menu={adminMenu} title="Settings"><LoadingScreen /></DashboardShell>;
 
   const save = async () => {
-    try { await api.put("/admin/config", { commission_pct: Number(cfg.commission_pct), match_weights: cfg.match_weights, plans: cfg.plans }); toast.success("Settings saved"); }
-    catch (e) { toast.error("Failed"); }
+    try { await api.put("/admin/config", { commission_pct: Number(cfg.commission_pct), match_weights: cfg.match_weights }); toast.success("Settings saved"); }
+    catch (e) { if (!e.isAuthError) toast.error("Could not save settings"); }
   };
   const setWeight = (k, v) => setCfg({ ...cfg, match_weights: { ...cfg.match_weights, [k]: v } });
   const total = WEIGHT_KEYS.reduce((s, k) => s + (cfg.match_weights?.[k] || 0), 0);
@@ -33,14 +35,9 @@ export default function AdminSettings() {
           <div className="flex items-center gap-2 mb-4"><Settings size={18} className="text-brand" /><h3 className="font-heading font-semibold text-navy-900">Commission & Plans</h3></div>
           <Label className="text-xs">Commission (% of contract value)</Label>
           <Input type="number" value={cfg.commission_pct} onChange={(e) => setCfg({ ...cfg, commission_pct: e.target.value })} className="mt-1 w-40" data-testid="commission-input" />
-          <div className="mt-5 space-y-3">
-            {(cfg.plans || []).map((p, i) => (
-              <div key={p.name} className="flex items-center gap-3">
-                <span className="w-24 font-heading font-semibold text-navy-800">{p.name}</span>
-                <Input type="number" value={p.price} onChange={(e) => { const plans = [...cfg.plans]; plans[i] = { ...p, price: Number(e.target.value) }; setCfg({ ...cfg, plans }); }} className="w-32" data-testid={`plan-price-${p.name}`} />
-                <span className="text-xs text-navy-500">₹/month</span>
-              </div>
-            ))}
+          <div className="mt-5 pt-4 border-t border-navy-100">
+            <div className="flex items-center gap-2 text-sm text-navy-600"><Package size={16} className="text-brand" /> Subscription packages are managed in the Package Master.</div>
+            <Button variant="outline" className="mt-3 border-navy-300" onClick={() => navigate("/admin/packages")} data-testid="manage-packages-btn">Manage Packages →</Button>
           </div>
         </div>
 

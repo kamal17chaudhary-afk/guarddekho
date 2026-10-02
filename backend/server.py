@@ -190,6 +190,40 @@ async def audit(user_id: str, action: str, entity: str, meta: dict = None):
     })
 
 
+def slugify(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
+    return s or "agency"
+
+
+def listing_eligibility(ag: dict):
+    """Composite public-visibility rule. Returns (is_listed, reasons, state_label)."""
+    reasons = []
+    if ag.get("listing_enabled", True) is False:
+        reasons.append("Listing turned off by admin")
+    if ag.get("suspended"):
+        reasons.append("Agency suspended")
+    if ag.get("verification_status") != "VERIFIED":
+        reasons.append("Verification pending")
+    if (ag.get("subscription_status") or "ACTIVE") == "EXPIRED":
+        reasons.append("Package expired")
+    is_listed = len(reasons) == 0
+    if is_listed:
+        state = "Featured" if ag.get("featured") else "Active"
+    elif ag.get("suspended"):
+        state = "Suspended"
+    elif ag.get("listing_enabled", True) is False:
+        state = "Hidden"
+    elif ag.get("verification_status") in (None, "", "PENDING", "UNDER_REVIEW"):
+        state = "Pending Verification"
+    elif ag.get("verification_status") == "REJECTED":
+        state = "Rejected"
+    elif (ag.get("subscription_status") or "ACTIVE") == "EXPIRED":
+        state = "Expired"
+    else:
+        state = "Draft"
+    return is_listed, reasons, state
+
+
 # ----------------------------- Auth routes -----------------------------
 @api.post("/auth/session")
 async def process_session(request: Request, response: Response):
@@ -350,6 +384,8 @@ async def list_agencies(city: Optional[str] = None, pincode: Optional[str] = Non
                or any(cl in s.lower() for s in a.get("service_locations", []))]
     if pincode:
         ags = [a for a in ags if str(pincode) in [str(p) for p in a.get("service_pincodes", [])]]
+    # Public marketplace shows only agencies eligible under the composite listing rules.
+    ags = [a for a in ags if listing_eligibility(a)[0]]
     if sort == "rating":
         ags.sort(key=lambda a: a.get("rating", 0), reverse=True)
         ags.sort(key=lambda a: (not a.get("featured", False)))
@@ -365,12 +401,15 @@ async def list_agencies(city: Optional[str] = None, pincode: Optional[str] = Non
 
 @api.get("/agencies/{agency_id}")
 async def agency_detail(agency_id: str):
-    ag = await db.agencies.find_one({"id": agency_id}, {"_id": 0})
+    ag = await db.agencies.find_one({"$or": [{"id": agency_id}, {"slug": agency_id}]}, {"_id": 0})
     if not ag:
         raise HTTPException(status_code=404, detail="Agency not found")
-    ag["reviews"] = await db.reviews.find({"agency_id": agency_id, "verified": True}, {"_id": 0}).sort("created_at", -1).to_list(50)
-    open_reports = await db.reports.count_documents({"agency_id": agency_id, "status": "OPEN"})
+    ag["reviews"] = await db.reviews.find({"agency_id": ag["id"], "verified": True}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    open_reports = await db.reports.count_documents({"agency_id": ag["id"], "status": "OPEN"})
     ag["under_review"] = open_reports >= REPORT_FLAG_THRESHOLD
+    is_listed, reasons, state = listing_eligibility(ag)
+    ag["is_listed"] = is_listed
+    ag["listing_state"] = state
     return ag
 
 
@@ -1148,12 +1187,14 @@ async def agency_leads(user: dict = Depends(require_roles("agency"))):
 @api.post("/subscription/set")
 async def set_subscription(request: Request, user: dict = Depends(require_roles("agency"))):
     body = await request.json()
-    plan = body.get("plan", "FREE")
-    if plan not in ["FREE", "PRO", "PREMIUM"]:
-        raise HTTPException(status_code=400, detail="Invalid plan")
+    q = {"id": body["package_id"]} if body.get("package_id") else {"code": slugify(body.get("code") or body.get("plan", ""))}
+    pkg = await db.packages.find_one(q, {"_id": 0})
+    if not pkg or pkg.get("status") != "ACTIVE":
+        raise HTTPException(status_code=400, detail="Invalid or inactive package")
     ag = await get_my_agency(user)
-    await db.agencies.update_one({"id": ag["id"]}, {"$set": {"subscription_plan": plan, "featured": plan == "PREMIUM"}})
-    return {"ok": True, "plan": plan, "featured": plan == "PREMIUM"}
+    sub = await _assign_package(ag, pkg, user["user_id"], "self_serve")
+    # Featured is a separate admin-controlled flag — subscribing never auto-features an agency.
+    return {"ok": True, "plan": pkg["name"], "package_code": pkg["code"], "subscription": sub}
 
 
 # ----------------------------- Dashboards -----------------------------
@@ -1241,7 +1282,16 @@ async def admin_analytics(user: dict = Depends(require_roles("admin"))):
 
 @api.get("/admin/agencies")
 async def admin_agencies(user: dict = Depends(require_roles("admin"))):
-    return await db.agencies.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    ags = await db.agencies.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    counts = {d["_id"]: d["count"] for d in await db.reviews.aggregate(
+        [{"$match": {"verified": True}}, {"$group": {"_id": "$agency_id", "count": {"$sum": 1}}}]).to_list(None)}
+    for a in ags:
+        is_listed, reasons, state = listing_eligibility(a)
+        a["is_listed"] = is_listed
+        a["listing_reasons"] = reasons
+        a["listing_state"] = state
+        a["reviews_count"] = counts.get(a["id"], 0)
+    return ags
 
 
 @api.get("/admin/agencies/{agency_id}/documents")
@@ -1328,10 +1378,210 @@ async def update_config(request: Request, user: dict = Depends(require_roles("ad
     return await db.config.find_one({"id": "platform"}, {"_id": 0})
 
 
+# ----------------------------- Phase 1.1: Package Master -----------------------------
+class PackageIn(BaseModel):
+    code: str
+    name: str
+    price: float = 0
+    currency: Optional[str] = "INR"
+    billing_period: Optional[str] = "monthly"
+    description: Optional[str] = ""
+    features: List[str] = []
+    benefits: List[str] = []
+    limits: dict = {}
+    listing_rules: dict = {}
+    highlight: Optional[bool] = False
+    status: Optional[str] = "ACTIVE"
+    sort_order: Optional[int] = 0
+
+
+def _pkg_public(p: dict) -> dict:
+    return {k: p.get(k) for k in ("id", "code", "name", "price", "currency", "billing_period",
+            "description", "features", "benefits", "limits", "listing_rules", "highlight", "status", "sort_order")}
+
+
+@api.get("/packages")
+async def public_packages():
+    pkgs = await db.packages.find({"status": "ACTIVE"}, {"_id": 0}).sort("sort_order", 1).to_list(100)
+    return [_pkg_public(p) for p in pkgs]
+
+
+@api.get("/admin/packages")
+async def admin_list_packages(user: dict = Depends(require_roles("admin"))):
+    return await db.packages.find({"status": {"$ne": "ARCHIVED"}}, {"_id": 0}).sort("sort_order", 1).to_list(100)
+
+
+@api.post("/admin/packages")
+async def admin_create_package(body: PackageIn, user: dict = Depends(require_roles("admin"))):
+    code = slugify(body.code or body.name)
+    if await db.packages.find_one({"code": code}):
+        raise HTTPException(status_code=400, detail="A package with this code already exists")
+    doc = body.model_dump()
+    doc.update({"id": uid("pkg"), "code": code, "created_at": now_iso(), "updated_at": now_iso()})
+    await db.packages.insert_one(doc)
+    await audit(user["user_id"], "package_create", "package", {"code": code, "name": body.name, "price": body.price})
+    doc.pop("_id", None)
+    return _pkg_public(doc)
+
+
+@api.put("/admin/packages/{package_id}")
+async def admin_update_package(package_id: str, body: PackageIn, user: dict = Depends(require_roles("admin"))):
+    existing = await db.packages.find_one({"id": package_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Package not found")
+    update = body.model_dump()
+    update["code"] = existing["code"]  # code is immutable once created (keeps references stable)
+    update["updated_at"] = now_iso()
+    await db.packages.update_one({"id": package_id}, {"$set": update})
+    changes = {k: {"from": existing.get(k), "to": update.get(k)} for k in ("name", "price", "billing_period", "status")
+               if existing.get(k) != update.get(k)}
+    await audit(user["user_id"], "package_update", "package", {"id": package_id, "code": existing["code"], "changes": changes})
+    return _pkg_public({**existing, **update})
+
+
+@api.post("/admin/packages/{package_id}/status")
+async def admin_package_status(package_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    status = body.get("status")
+    if status not in ("ACTIVE", "INACTIVE", "ARCHIVED"):
+        raise HTTPException(status_code=400, detail="Invalid status")
+    existing = await db.packages.find_one({"id": package_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Package not found")
+    if status == "ARCHIVED":
+        in_use = await db.agencies.count_documents({"package_id": package_id})
+        if in_use:
+            # Never delete/break a package referenced by agencies — deactivate instead.
+            status = "INACTIVE"
+    await db.packages.update_one({"id": package_id}, {"$set": {"status": status, "updated_at": now_iso()}})
+    await audit(user["user_id"], "package_status", "package",
+                {"id": package_id, "code": existing["code"], "from": existing.get("status"), "to": status})
+    return {"ok": True, "status": status}
+
+
+# ----------------------------- Phase 1.1: Agency Management -----------------------------
+async def _agency_or_404(agency_id: str) -> dict:
+    ag = await db.agencies.find_one({"id": agency_id}, {"_id": 0})
+    if not ag:
+        raise HTTPException(status_code=404, detail="Agency not found")
+    return ag
+
+
+async def _assign_package(ag: dict, pkg: dict, assigned_by: str, source: str, duration_days: int = 30):
+    """Create a subscription ledger record with a price snapshot and point the agency at it.
+    Historical records are never rewritten — each assignment stores its own snapshot."""
+    cfg = await db.config.find_one({"id": "platform"}, {"_id": 0}) or {}
+    start = datetime.now(timezone.utc)
+    end = start + timedelta(days=duration_days) if (pkg.get("price") or 0) > 0 else None
+    sub = {
+        "id": uid("sub"), "agency_id": ag["id"],
+        "package_id": pkg["id"], "package_code": pkg["code"], "package_name": pkg["name"],
+        "price": pkg.get("price", 0), "currency": pkg.get("currency", "INR"),
+        "billing_period": pkg.get("billing_period", "monthly"),
+        "commission_pct": cfg.get("commission_pct", 5),
+        "start_date": start.isoformat(), "end_date": end.isoformat() if end else None,
+        "status": "ACTIVE", "source": source,
+        "assigned_by": assigned_by, "assigned_at": now_iso(),
+        "reference": f"SUB-{uuid.uuid4().hex[:8].upper()}",
+    }
+    # Supersede any currently-active subscription (does NOT modify its snapshot values).
+    await db.agency_subscriptions.update_many(
+        {"agency_id": ag["id"], "status": "ACTIVE"}, {"$set": {"status": "SUPERSEDED"}})
+    await db.agency_subscriptions.insert_one(sub)
+    await db.agencies.update_one({"id": ag["id"]}, {"$set": {
+        "package_id": pkg["id"], "package_code": pkg["code"], "subscription_plan": pkg["name"],
+        "current_package_price": pkg.get("price", 0), "subscription_status": "ACTIVE",
+        "subscription_start": sub["start_date"], "subscription_expiry": sub["end_date"],
+    }})
+    sub.pop("_id", None)
+    return sub
+
+
+@api.get("/admin/agencies/{agency_id}/detail")
+async def admin_agency_detail(agency_id: str, user: dict = Depends(require_roles("admin"))):
+    ag = await _agency_or_404(agency_id)
+    is_listed, reasons, state = listing_eligibility(ag)
+    ag["is_listed"], ag["listing_reasons"], ag["listing_state"] = is_listed, reasons, state
+    ag["reviews_count"] = await db.reviews.count_documents({"agency_id": agency_id, "verified": True})
+    docs = await db.agency_documents.find(
+        {"agency_id": agency_id, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("uploaded_at", -1).to_list(200)
+    for d in docs:
+        d["view_url"] = f"/api/files/doc/{d['file_id']}" if d.get("file_id") else None
+    subs = await db.agency_subscriptions.find({"agency_id": agency_id}, {"_id": 0}).sort("assigned_at", -1).to_list(100)
+    current = next((s for s in subs if s["status"] == "ACTIVE"), None)
+    activity = await db.audit_logs.find(
+        {"entity": "agency", "meta.id": agency_id}, {"_id": 0}).sort("timestamp", -1).to_list(50)
+    return {"agency": ag, "documents": docs, "current_subscription": current,
+            "subscription_history": subs, "activity": activity}
+
+
+@api.post("/admin/agencies/{agency_id}/score")
+async def admin_set_score(agency_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    try:
+        score = float(body.get("score"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Score must be a number between 0 and 5")
+    if score < 0 or score > 5:
+        raise HTTPException(status_code=400, detail="Score must be between 0 and 5")
+    ag = await _agency_or_404(agency_id)
+    prev = ag.get("admin_verification_score", 0)
+    notes = body.get("notes", ag.get("verification_notes", ""))
+    await db.agencies.update_one({"id": agency_id}, {"$set": {
+        "admin_verification_score": score, "verification_notes": notes,
+        "scored_by": user["user_id"], "scored_at": now_iso()}})
+    await audit(user["user_id"], "score_change", "agency",
+                {"id": agency_id, "from": prev, "to": score, "notes": notes})
+    return {"ok": True, "admin_verification_score": score, "verification_notes": notes}
+
+
+@api.post("/admin/agencies/{agency_id}/assign-package")
+async def admin_assign_package(agency_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    ag = await _agency_or_404(agency_id)
+    q = {"id": body["package_id"]} if body.get("package_id") else {"code": slugify(body.get("code", ""))}
+    pkg = await db.packages.find_one(q, {"_id": 0})
+    if not pkg:
+        raise HTTPException(status_code=404, detail="Package not found")
+    if pkg.get("status") != "ACTIVE":
+        raise HTTPException(status_code=400, detail="Only active packages can be assigned")
+    prev = ag.get("subscription_plan")
+    sub = await _assign_package(ag, pkg, user["user_id"], "admin_assign",
+                                int(body.get("duration_days", 30)))
+    await audit(user["user_id"], "package_assign", "agency",
+                {"id": agency_id, "from": prev, "to": pkg["name"], "price": pkg.get("price"), "reference": sub["reference"]})
+    return {"ok": True, "subscription": sub}
+
+
+@api.post("/admin/agencies/{agency_id}/listing")
+async def admin_set_listing(agency_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
+    body = await request.json()
+    ag = await _agency_or_404(agency_id)
+    update, changes = {}, {}
+    for key in ("listing_enabled", "featured", "suspended"):
+        if key in body:
+            new_val = bool(body[key])
+            if ag.get(key) != new_val:
+                changes[key] = {"from": ag.get(key), "to": new_val}
+            update[key] = new_val
+    if "subscription_status" in body and body["subscription_status"] in ("ACTIVE", "EXPIRED"):
+        if ag.get("subscription_status") != body["subscription_status"]:
+            changes["subscription_status"] = {"from": ag.get("subscription_status"), "to": body["subscription_status"]}
+        update["subscription_status"] = body["subscription_status"]
+    if update:
+        await db.agencies.update_one({"id": agency_id}, {"$set": update})
+    if changes:
+        await audit(user["user_id"], "listing_change", "agency", {"id": agency_id, "changes": changes})
+    merged = {**ag, **update}
+    is_listed, reasons, state = listing_eligibility(merged)
+    return {"ok": True, "is_listed": is_listed, "listing_reasons": reasons, "listing_state": state, **update}
+
+
 @api.get("/pricing")
 async def pricing():
+    pkgs = await db.packages.find({"status": "ACTIVE"}, {"_id": 0}).sort("sort_order", 1).to_list(100)
     cfg = await db.config.find_one({"id": "platform"}, {"_id": 0})
-    return {"plans": (cfg or {}).get("plans", seed_module.PLANS),
+    return {"plans": [_pkg_public(p) for p in pkgs],
             "commission_pct": (cfg or {}).get("commission_pct", 5)}
 
 
@@ -1909,6 +2159,7 @@ async def startup():
     await seed_module.ensure_content(db)
     await ensure_lead_fields()
     await ensure_document_links()
+    await ensure_phase11()
     await ensure_admin()
     try:
         storage.init_storage()
@@ -1943,6 +2194,72 @@ async def ensure_document_links():
     await db.files.update_many({"kind": {"$exists": False}}, {"$set": {"kind": "image"}})
     if linked:
         logger.info(f"Linked {linked} legacy documents to file records")
+
+
+# Default package limits used when seeding the Package Master from legacy plans.
+_PKG_LIMITS = {"FREE": {"leads": 5, "quotations": 2}, "PRO": {"leads": 50, "quotations": -1},
+               "PREMIUM": {"leads": -1, "quotations": -1}}
+
+
+async def ensure_phase11():
+    """Idempotent, additive migration for Phase 1.1 (Package Master + agency management).
+    Never deletes or rewrites existing data."""
+    # 1) Seed the Package Master from legacy config.plans / PLANS if empty.
+    if await db.packages.count_documents({}) == 0:
+        cfg = await db.config.find_one({"id": "platform"}, {"_id": 0}) or {}
+        plans = cfg.get("plans") or seed_module.PLANS
+        for i, p in enumerate(plans):
+            code = slugify(p.get("name", f"plan-{i}"))
+            await db.packages.insert_one({
+                "id": uid("pkg"), "code": code, "name": p.get("name", code.upper()),
+                "price": p.get("price", 0), "currency": "INR", "billing_period": "monthly",
+                "description": "", "features": p.get("features", []), "benefits": [],
+                "limits": _PKG_LIMITS.get(p.get("name", "").upper(), {}),
+                "listing_rules": {"featured_eligible": code in ("pro", "premium")},
+                "highlight": code == "pro", "status": "ACTIVE", "sort_order": i,
+                "created_at": now_iso(), "updated_at": now_iso(),
+            })
+        logger.info("Package Master seeded from legacy plans")
+    pkg_by_code = {p["code"]: p for p in await db.packages.find({}, {"_id": 0}).to_list(100)}
+
+    # 2) Backfill agency management fields (only set when missing — idempotent).
+    used_slugs = set()
+    for ag in await db.agencies.find({}, {"_id": 0}).to_list(2000):
+        upd = {}
+        if "listing_enabled" not in ag:
+            upd["listing_enabled"] = True
+        if "suspended" not in ag:
+            upd["suspended"] = False
+        if "admin_verification_score" not in ag:
+            upd["admin_verification_score"] = 0
+        if "verification_notes" not in ag:
+            upd["verification_notes"] = ""
+        if "subscription_status" not in ag:
+            upd["subscription_status"] = "ACTIVE"
+        if "current_package_price" not in ag:
+            code = slugify(ag.get("subscription_plan", "FREE"))
+            pkg = pkg_by_code.get(code)
+            upd["current_package_price"] = pkg.get("price", 0) if pkg else 0
+        if not ag.get("package_code"):
+            code = slugify(ag.get("subscription_plan", "FREE"))
+            pkg = pkg_by_code.get(code)
+            if pkg:
+                upd["package_code"] = pkg["code"]
+                upd["package_id"] = pkg["id"]
+        # Unique SEO slug per agency.
+        slug = ag.get("slug")
+        if not slug:
+            base = slugify(ag.get("name", "agency"))
+            slug = base
+            n = 2
+            while slug in used_slugs or await db.agencies.find_one({"slug": slug, "id": {"$ne": ag["id"]}}, {"_id": 1}):
+                slug = f"{base}-{n}"
+                n += 1
+            upd["slug"] = slug
+        used_slugs.add(slug)
+        if upd:
+            await db.agencies.update_one({"id": ag["id"]}, {"$set": upd})
+    logger.info("Phase 1.1 agency fields backfilled")
 
 
 async def ensure_lead_fields():

@@ -27,18 +27,21 @@ export default function Pricing() {
       <section className="max-w-7xl mx-auto px-6 py-16">
         <div className="grid md:grid-cols-3 gap-6 items-start">
           {data.plans.map((p, i) => {
-            const featured = p.name === "PRO";
+            const featured = !!p.highlight;
+            const cur = p.currency === "INR" || !p.currency ? "₹" : (p.currency + " ");
+            const period = p.billing_period && p.billing_period !== "one-time" ? `/${p.billing_period.replace("ly", "")}` : "";
             return (
-              <div key={p.name} data-testid={`plan-${p.name.toLowerCase()}`}
+              <div key={p.code || p.name} data-testid={`plan-${(p.code || p.name).toLowerCase()}`}
                 className={`rounded-2xl border p-8 ${featured ? "border-brand bg-white ring-2 ring-brand shadow-xl relative" : "border-navy-200 bg-white"}`}>
                 {featured && <span className="absolute -top-3 left-8 bg-brand text-white text-xs font-semibold px-3 py-1 rounded-full">Most Popular</span>}
                 <h3 className="font-heading text-xl font-bold text-navy-900">{p.name}</h3>
+                {p.description && <p className="mt-1 text-sm text-navy-500">{p.description}</p>}
                 <div className="mt-4 flex items-baseline gap-1">
-                  <span className="font-heading text-4xl font-extrabold text-navy-900">{p.price === 0 ? "₹0" : inr(p.price)}</span>
-                  <span className="text-navy-500">/month</span>
+                  <span className="font-heading text-4xl font-extrabold text-navy-900">{p.price === 0 ? `${cur}0` : (p.currency && p.currency !== "INR" ? cur + Number(p.price).toLocaleString() : inr(p.price))}</span>
+                  <span className="text-navy-500">{period}</span>
                 </div>
                 <ul className="mt-6 space-y-3">
-                  {p.features.map((f) => (
+                  {(p.features || []).map((f) => (
                     <li key={f} className="flex items-start gap-2 text-sm text-navy-700"><Check size={16} className="text-emerald-500 mt-0.5 shrink-0" /> {f}</li>
                   ))}
                 </ul>

@@ -40,6 +40,8 @@ import AdminDashboard from "@/pages/admin/AdminDashboard";
 import AdminLeads from "@/pages/admin/AdminLeads";
 import AdminVerification from "@/pages/admin/AdminVerification";
 import AdminAgencies from "@/pages/admin/AdminAgencies";
+import AdminAgencyDetail from "@/pages/admin/AdminAgencyDetail";
+import AdminPackages from "@/pages/admin/AdminPackages";
 import AdminUsers from "@/pages/admin/AdminUsers";
 import AdminAnalytics from "@/pages/admin/AdminAnalytics";
 import AdminSettings from "@/pages/admin/AdminSettings";
@@ -107,6 +109,8 @@ function AppRouter() {
       <Route path="/admin/leads" element={<ProtectedRoute role="admin"><AdminLeads /></ProtectedRoute>} />
       <Route path="/admin/verification" element={<ProtectedRoute role="admin"><AdminVerification /></ProtectedRoute>} />
       <Route path="/admin/agencies" element={<ProtectedRoute role="admin"><AdminAgencies /></ProtectedRoute>} />
+      <Route path="/admin/agencies/:id" element={<ProtectedRoute role="admin"><AdminAgencyDetail /></ProtectedRoute>} />
+      <Route path="/admin/packages" element={<ProtectedRoute role="admin"><AdminPackages /></ProtectedRoute>} />
       <Route path="/admin/users" element={<ProtectedRoute role="admin"><AdminUsers /></ProtectedRoute>} />
       <Route path="/admin/analytics" element={<ProtectedRoute role="admin"><AdminAnalytics /></ProtectedRoute>} />
       <Route path="/admin/enquiries" element={<ProtectedRoute role="admin"><AdminEnquiries /></ProtectedRoute>} />

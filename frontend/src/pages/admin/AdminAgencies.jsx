@@ -1,6 +1,5 @@
-import { useState, useEffect } from "react";
-import { toast } from "sonner";
-import { Building2, Eye, FileText, Loader2 } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import DashboardShell from "@/components/layout/DashboardShell";
 import { adminMenu } from "@/config/menus";
@@ -8,117 +7,85 @@ import { PageHeader } from "@/components/KpiCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { StatusPill, VerifiedBadge, Stars, LoadingScreen } from "@/components/common";
+import { Star, Eye } from "lucide-react";
 
-const BACKEND = process.env.REACT_APP_BACKEND_URL;
+const ALL = "all";
 
 export default function AdminAgencies() {
+  const navigate = useNavigate();
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState("");
-  const [detail, setDetail] = useState(null); // { agency, documents } | null
-  const [loadingDocs, setLoadingDocs] = useState(false);
-  const load = () => api.get("/admin/agencies").then((r) => setRows(r.data)).catch(() => setRows([]));
-  useEffect(() => { load(); }, []);
+  const [fCity, setFCity] = useState(ALL);
+  const [fVerif, setFVerif] = useState(ALL);
+  const [fPkg, setFPkg] = useState(ALL);
+  const [fListing, setFListing] = useState(ALL);
+  const [fFeatured, setFFeatured] = useState(ALL);
+  useEffect(() => { api.get("/admin/agencies").then((r) => setRows(r.data)).catch(() => setRows([])); }, []);
 
-  const setStatus = async (a, status) => {
-    try { await api.post(`/admin/agencies/${a.id}/verify`, { status }); toast.success(`${a.name} → ${status}`); load(); }
-    catch (e) { if (!e.isAuthError) toast.error("Could not update status. Please try again."); }
-  };
+  const cities = useMemo(() => [...new Set((rows || []).map((a) => a.head_office?.city).filter(Boolean))].sort(), [rows]);
+  const packages = useMemo(() => [...new Set((rows || []).map((a) => a.subscription_plan).filter(Boolean))].sort(), [rows]);
 
-  const openDetails = async (a) => {
-    setLoadingDocs(true);
-    setDetail({ agency: a, documents: null });
-    try {
-      const { data } = await api.get(`/admin/agencies/${a.id}/documents`);
-      setDetail({ agency: { ...a, ...data.agency }, documents: data.documents });
-    } catch (e) {
-      if (!e.isAuthError) toast.error("Could not load documents.");
-      setDetail({ agency: a, documents: [] });
-    } finally { setLoadingDocs(false); }
-  };
+  const filtered = (rows || []).filter((a) =>
+    a.name.toLowerCase().includes(q.toLowerCase()) &&
+    (fCity === ALL || a.head_office?.city === fCity) &&
+    (fVerif === ALL || a.verification_status === fVerif) &&
+    (fPkg === ALL || a.subscription_plan === fPkg) &&
+    (fListing === ALL || (fListing === "listed" ? a.is_listed : !a.is_listed)) &&
+    (fFeatured === ALL || (fFeatured === "yes" ? a.featured : !a.featured))
+  );
 
-  const filtered = (rows || []).filter((a) => a.name.toLowerCase().includes(q.toLowerCase()));
+  const FilterSelect = ({ value, onChange, placeholder, options, testid }) => (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger className="h-9 w-[150px]" data-testid={testid}><SelectValue placeholder={placeholder} /></SelectTrigger>
+      <SelectContent><SelectItem value={ALL}>{placeholder}</SelectItem>{options.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
+    </Select>
+  );
 
   return (
     <DashboardShell menu={adminMenu} title="Agencies">
-      <PageHeader title="Manage Agencies" subtitle="All registered agencies with verification controls."
-        action={<Input placeholder="Search agencies…" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" data-testid="agency-search" />} />
+      <PageHeader title="Manage Agencies" subtitle="Verify, score, manage packages and control marketplace visibility." />
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <Input placeholder="Search agencies…" value={q} onChange={(e) => setQ(e.target.value)} className="w-56 h-9" data-testid="agency-search" />
+        <FilterSelect value={fCity} onChange={setFCity} placeholder="All Cities" testid="filter-city" options={cities.map((c) => ({ v: c, l: c }))} />
+        <FilterSelect value={fVerif} onChange={setFVerif} placeholder="All Verification" testid="filter-verification" options={["VERIFIED", "UNDER_REVIEW", "PENDING", "REJECTED", "EXPIRED"].map((s) => ({ v: s, l: s.replace(/_/g, " ") }))} />
+        <FilterSelect value={fPkg} onChange={setFPkg} placeholder="All Packages" testid="filter-package" options={packages.map((p) => ({ v: p, l: p }))} />
+        <FilterSelect value={fListing} onChange={setFListing} placeholder="All Listing" testid="filter-listing" options={[{ v: "listed", l: "Listed" }, { v: "hidden", l: "Not Listed" }]} />
+        <FilterSelect value={fFeatured} onChange={setFFeatured} placeholder="All Featured" testid="filter-featured" options={[{ v: "yes", l: "Featured" }, { v: "no", l: "Not Featured" }]} />
+      </div>
+
       {!rows ? <LoadingScreen /> : (
         <div className="bg-white border border-navy-200 rounded-xl overflow-x-auto">
-          <table className="w-full text-sm min-w-[920px]">
-            <thead className="bg-navy-50 text-navy-500 text-xs uppercase"><tr><th className="text-left p-3">Agency</th><th className="text-left p-3">City</th><th className="p-3">Rating</th><th className="p-3">Guards</th><th className="p-3">Plan</th><th className="p-3">Verified</th><th className="p-3">Set Status</th><th className="p-3">Details</th></tr></thead>
+          <table className="w-full text-sm min-w-[1040px]">
+            <thead className="bg-navy-50 text-navy-500 text-xs uppercase"><tr>
+              <th className="text-left p-3">Agency</th><th className="text-left p-3">City</th>
+              <th className="p-3">Admin Score</th><th className="p-3">Customer Rating</th><th className="p-3">Reviews</th>
+              <th className="p-3">Verification</th><th className="p-3">Package</th><th className="p-3">Subscription</th>
+              <th className="p-3">Listing</th><th className="p-3">Featured</th><th className="p-3">Actions</th>
+            </tr></thead>
             <tbody>
               {filtered.map((a) => (
-                <tr key={a.id} className="border-t border-navy-100" data-testid={`admin-agency-${a.id}`}>
+                <tr key={a.id} className="border-t border-navy-100 hover:bg-navy-50/50" data-testid={`admin-agency-${a.id}`}>
                   <td className="p-3 font-medium text-navy-900">{a.name}</td>
-                  <td className="p-3 text-navy-600">{a.head_office?.city}</td>
+                  <td className="p-3 text-navy-600">{a.head_office?.city || "—"}</td>
+                  <td className="p-3 text-center"><span className="inline-flex items-center gap-1 text-navy-800" data-testid={`score-${a.id}`}><Star size={12} className="text-amber-500 fill-amber-500" /> {Number(a.admin_verification_score || 0).toFixed(1)}</span></td>
                   <td className="p-3 text-center"><Stars value={a.rating} size={11} /></td>
-                  <td className="p-3 text-center text-navy-600">{a.total_guards}</td>
-                  <td className="p-3 text-center text-navy-600">{a.subscription_plan}</td>
+                  <td className="p-3 text-center text-navy-600">{a.reviews_count ?? 0}</td>
                   <td className="p-3 text-center"><VerifiedBadge verified={a.verified} /></td>
-                  <td className="p-3">
-                    <Select value={a.verification_status} onValueChange={(v) => setStatus(a, v)}>
-                      <SelectTrigger className="h-8 w-40" data-testid={`status-select-${a.id}`}><SelectValue /></SelectTrigger>
-                      <SelectContent>{["PENDING", "UNDER_REVIEW", "VERIFIED", "REJECTED", "EXPIRED"].map((s) => <SelectItem key={s} value={s}>{s.replace(/_/g, " ")}</SelectItem>)}</SelectContent>
-                    </Select>
-                  </td>
+                  <td className="p-3 text-center text-navy-700 font-medium">{a.subscription_plan || "—"}</td>
+                  <td className="p-3 text-center"><StatusPill status={a.subscription_status || "ACTIVE"} /></td>
+                  <td className="p-3 text-center"><StatusPill status={a.listing_state} /></td>
+                  <td className="p-3 text-center">{a.featured ? <Star size={15} className="inline text-amber-500 fill-amber-500" data-testid={`featured-${a.id}`} /> : <span className="text-navy-300">—</span>}</td>
                   <td className="p-3 text-center">
-                    <Button size="sm" variant="outline" className="border-navy-300" onClick={() => openDetails(a)} data-testid={`view-details-${a.id}`}><Eye size={14} className="mr-1" /> View</Button>
+                    <Button size="sm" variant="outline" className="border-navy-300" onClick={() => navigate(`/admin/agencies/${a.id}`)} data-testid={`view-details-${a.id}`}><Eye size={14} className="mr-1" /> Manage</Button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {filtered.length === 0 && <div className="p-8 text-center text-navy-400 text-sm">No agencies match these filters.</div>}
         </div>
       )}
-
-      <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
-        <DialogContent className="max-w-2xl" data-testid="agency-detail-modal">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Building2 size={18} className="text-brand" /> {detail?.agency?.name}</DialogTitle>
-            <DialogDescription>Agency profile summary and verification documents.</DialogDescription>
-          </DialogHeader>
-          {detail && (
-            <div className="space-y-4">
-              <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm text-navy-700">
-                <div><span className="text-navy-400">Reference:</span> {detail.agency.reference_id || "—"}</div>
-                <div><span className="text-navy-400">Status:</span> <StatusPill status={detail.agency.verification_status} /></div>
-                <div><span className="text-navy-400">City:</span> {detail.agency.head_office?.city || "—"}</div>
-                <div><span className="text-navy-400">PSARA:</span> {detail.agency.psara_number || "—"}</div>
-                <div><span className="text-navy-400">GST:</span> {detail.agency.gst_number || "—"}</div>
-                <div><span className="text-navy-400">Mobile:</span> {detail.agency.mobile || "—"}</div>
-              </div>
-              <div>
-                <h4 className="font-heading font-semibold text-navy-900 mb-2 text-sm">Verification Documents</h4>
-                {loadingDocs || detail.documents === null ? (
-                  <div className="flex items-center gap-2 text-navy-500 text-sm py-4"><Loader2 size={15} className="animate-spin" /> Loading documents…</div>
-                ) : detail.documents.length === 0 ? (
-                  <p className="text-navy-500 text-sm py-2">No documents uploaded by this agency.</p>
-                ) : (
-                  <div className="border border-navy-200 rounded-lg divide-y divide-navy-100" data-testid="agency-documents-list">
-                    {detail.documents.map((d) => (
-                      <div key={d.id} className="flex items-center justify-between gap-3 p-3" data-testid={`agency-doc-${d.id}`}>
-                        <div className="flex items-center gap-2 text-sm text-navy-800 min-w-0">
-                          <FileText size={15} className="text-brand shrink-0" />
-                          <span className="truncate">{d.doc_type}</span>
-                          <span className="text-xs text-navy-400 truncate">{d.original_filename}</span>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <StatusPill status={d.status} />
-                          {d.view_url
-                            ? <a href={`${BACKEND}${d.view_url}`} target="_blank" rel="noreferrer"><Button size="sm" variant="outline" className="border-navy-300" data-testid={`doc-open-${d.id}`}><Eye size={14} className="mr-1" /> Open</Button></a>
-                            : <span className="text-xs text-navy-400">No file</span>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
     </DashboardShell>
   );
 }

@@ -14,11 +14,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusPill, VerifiedBadge, LoadingScreen, inr } from "@/components/common";
 
 const DOC_TYPES = ["PSARA Licence", "GST Certificate", "PAN", "Company Registration", "Address Proof", "Owner/Director KYC", "Insurance", "Labour Registration", "Training Records"];
-const PLANS = [["FREE", 0], ["PRO", 2999], ["PREMIUM", 7999]];
 const BACKEND = process.env.REACT_APP_BACKEND_URL;
 
 export default function AgencyProfileEdit() {
   const [a, setA] = useState(null);
+  const [plans, setPlans] = useState([]);
   const [docs, setDocs] = useState([]);
   const [newDoc, setNewDoc] = useState({ doc_type: "", expiry_date: "" });
   const [docFile, setDocFile] = useState(null);
@@ -31,7 +31,7 @@ export default function AgencyProfileEdit() {
     const { data } = await api.get("/agencies/mine/profile"); setA(data);
     api.get("/agencies/documents/mine").then((r) => setDocs(r.data)).catch(() => {});
   };
-  useEffect(() => { load().catch(() => {}); }, []);
+  useEffect(() => { load().catch(() => {}); api.get("/packages").then((r) => setPlans(r.data)).catch(() => {}); }, []);
   if (!a) return <DashboardShell menu={agencyMenu} title="Agency Profile"><LoadingScreen /></DashboardShell>;
 
   const save = async () => {
@@ -150,15 +150,19 @@ export default function AgencyProfileEdit() {
 
         <TabsContent value="plan">
           <div className="grid md:grid-cols-3 gap-5 max-w-4xl">
-            {PLANS.map(([name, price]) => (
-              <div key={name} className={`rounded-xl border p-6 ${a.subscription_plan === name ? "border-brand ring-2 ring-brand" : "border-navy-200"} bg-white`}>
-                <div className="flex items-center gap-2">{name === "PREMIUM" && <Crown size={18} className="text-amber-500" />}<h3 className="font-heading font-bold text-lg text-navy-900">{name}</h3></div>
-                <div className="mt-2 font-heading text-2xl font-extrabold">{price === 0 ? "₹0" : inr(price)}<span className="text-sm text-navy-500 font-normal">/mo</span></div>
-                <Button className={`mt-4 w-full ${a.subscription_plan === name ? "bg-navy-200 text-navy-500" : "bg-brand hover:bg-brand-600"}`} disabled={a.subscription_plan === name} onClick={() => setPlan(name)} data-testid={`set-plan-${name}`}>
-                  {a.subscription_plan === name ? "Current Plan" : "Choose"}
-                </Button>
-              </div>
-            ))}
+            {plans.map((p) => {
+              const name = p.name;
+              const isCurrent = a.subscription_plan === name;
+              return (
+                <div key={p.code} className={`rounded-xl border p-6 ${isCurrent ? "border-brand ring-2 ring-brand" : "border-navy-200"} bg-white`}>
+                  <div className="flex items-center gap-2">{p.highlight && <Crown size={18} className="text-amber-500" />}<h3 className="font-heading font-bold text-lg text-navy-900">{name}</h3></div>
+                  <div className="mt-2 font-heading text-2xl font-extrabold">{p.price === 0 ? "₹0" : inr(p.price)}<span className="text-sm text-navy-500 font-normal">/{(p.billing_period || "month").replace("ly", "")}</span></div>
+                  <Button className={`mt-4 w-full ${isCurrent ? "bg-navy-200 text-navy-500" : "bg-brand hover:bg-brand-600"}`} disabled={isCurrent} onClick={() => setPlan(p.code)} data-testid={`set-plan-${name}`}>
+                    {isCurrent ? "Current Plan" : "Choose"}
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         </TabsContent>
       </Tabs>

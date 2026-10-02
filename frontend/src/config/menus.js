@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, FileText, ClipboardList, ScrollText, Receipt, AlertTriangle,
   RefreshCw, Users, ShieldCheck, UserCog, Building2, BarChart3, Settings, Briefcase,
-  Inbox, Info, Phone, HelpCircle, Flag, ClipboardCheck, Inbox as InboxIcon,
+  Inbox, Info, Phone, HelpCircle, Flag, ClipboardCheck, Inbox as InboxIcon, Package,
 } from "lucide-react";
 
 export const customerMenu = [
@@ -31,6 +31,7 @@ export const adminMenu = [
   { label: "Leads", to: "/admin/leads", icon: ClipboardList },
   { label: "Verification", to: "/admin/verification", icon: ShieldCheck },
   { label: "Agencies", to: "/admin/agencies", icon: Building2 },
+  { label: "Packages", to: "/admin/packages", icon: Package },
   { label: "Users", to: "/admin/users", icon: UserCog },
   { label: "Enquiries", to: "/admin/enquiries", icon: Inbox, leadManager: true },
   { label: "Reports", to: "/admin/reports", icon: Flag },
