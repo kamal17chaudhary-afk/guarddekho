@@ -8,6 +8,8 @@ import { PageHeader } from "@/components/KpiCard";
 import { Button } from "@/components/ui/button";
 import { StatusPill, LoadingScreen, EmptyState } from "@/components/common";
 
+const BACKEND = process.env.REACT_APP_BACKEND_URL;
+
 export default function AdminVerification() {
   const [agencies, setAgencies] = useState(null);
   const [docs, setDocs] = useState([]);
@@ -18,11 +20,13 @@ export default function AdminVerification() {
   useEffect(() => { load(); }, []);
 
   const verify = async (a, status) => {
-    try { await api.post(`/admin/agencies/${a.id}/verify`, { status }); toast.success(`${a.name} → ${status}`); load(); } catch (e) { toast.error("Failed"); }
+    try { await api.post(`/admin/agencies/${a.id}/verify`, { status }); toast.success(`${a.name} → ${status}`); load(); } catch (e) { if (!e.isAuthError) toast.error("Could not update status. Please try again."); }
   };
   const reviewDoc = async (d, status) => {
-    try { await api.post(`/admin/documents/${d.id}/review`, { status }); toast.success(`Document ${status}`); load(); } catch (e) { toast.error("Failed"); }
+    try { await api.post(`/admin/documents/${d.id}/review`, { status }); toast.success(`Document ${status}`); load(); } catch (e) { if (!e.isAuthError) toast.error("Could not update document. Please try again."); }
   };
+
+  const docUrl = (d) => d.view_url ? `${BACKEND}${d.view_url}` : (d.file_id ? `${BACKEND}/api/files/doc/${d.file_id}` : null);
 
   return (
     <DashboardShell menu={adminMenu} title="Agency Verification">
@@ -64,6 +68,9 @@ export default function AdminVerification() {
                   <td className="p-3 text-center text-navy-600">{d.expiry_date || "—"}</td>
                   <td className="p-3 text-center"><StatusPill status={d.status} /></td>
                   <td className="p-3 text-right whitespace-nowrap">
+                    {docUrl(d)
+                      ? <a href={docUrl(d)} target="_blank" rel="noreferrer" className="inline-block mr-2"><Button size="sm" variant="outline" className="border-navy-300" data-testid={`doc-view-${d.id}`}><Eye size={14} className="mr-1" /> View</Button></a>
+                      : <span className="text-xs text-navy-400 mr-2">No file</span>}
                     <Button size="sm" className="bg-emerald-500 hover:bg-emerald-600 mr-2" onClick={() => reviewDoc(d, "VERIFIED")} data-testid={`doc-approve-${d.id}`}>Approve</Button>
                     <Button size="sm" variant="outline" className="border-red-300 text-red-600" onClick={() => reviewDoc(d, "REJECTED")} data-testid={`doc-reject-${d.id}`}>Reject</Button>
                   </td>

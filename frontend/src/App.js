@@ -62,7 +62,7 @@ function Public({ children }) {
 
 function AppRouter() {
   const location = useLocation();
-  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" in window ? "instant" : "auto" }); }, [location.pathname]);
+  useEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
   if (location.hash?.includes("session_id=")) return <AuthCallback />;
 
   return (

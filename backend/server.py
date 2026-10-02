@@ -9,7 +9,7 @@ from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 
 import httpx
-from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends, Cookie, Header, UploadFile, File, Query
+from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends, Cookie, Header, UploadFile, File, Form, Query
 from starlette.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pymongo import ReturnDocument
@@ -17,7 +17,9 @@ from pymongo import ReturnDocument
 from db import db, now_iso, now_dt, ADMIN_EMAIL
 from ai import rank_agencies, llm_recommendation, DEFAULT_WEIGHTS
 import seed as seed_module
-from email_service import send_enquiry_alert, send_lead_forward_email
+from email_service import (send_enquiry_alert, send_lead_forward_email,
+                           send_agency_registration_admin_alert,
+                           send_agency_registration_confirmation)
 import storage
 
 logging.basicConfig(level=logging.INFO)
@@ -102,6 +104,11 @@ async def get_current_user(session_token: Optional[str] = Cookie(None),
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=401, detail="Session expired")
+    # Sliding refresh: keep active users signed in (throttled to ~once/day).
+    if expires_at - datetime.now(timezone.utc) < timedelta(days=6):
+        new_expiry = now_dt() + timedelta(days=7)
+        await db.user_sessions.update_one(
+            {"session_token": token}, {"$set": {"expires_at": new_expiry.isoformat()}})
     user = await db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0, "password_hash": 0})
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
@@ -957,6 +964,9 @@ async def agency_signup(body: AgencySignupIn, response: Response,
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"roles": roles, "active_role": "agency"}})
     await create_session(user["user_id"], response)
     await notify_admins("verification", "New agency registered", f"{doc['name']} ({ref_id}) awaits verification.")
+    owner_email = user.get("email", "")
+    asyncio.create_task(send_agency_registration_admin_alert(doc, owner_email))
+    asyncio.create_task(send_agency_registration_confirmation(owner_email, doc, ref_id))
     return {"ok": True, "reference_id": ref_id, "agency_id": doc["id"],
             "user": await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "password_hash": 0})}
 
@@ -967,7 +977,8 @@ async def register_agency(body: AgencyIn, user: dict = Depends(get_current_user)
         raise HTTPException(status_code=400, detail="You already have an agency profile")
     doc = body.model_dump()
     total = doc.get("available_guards") or (doc.get("male_guards", 0) + doc.get("female_guards", 0))
-    doc.update({"id": uid("ag"), "owner_user_id": user["user_id"],
+    ref_id = f"GD-AGENCY-{uuid.uuid4().hex[:6].upper()}"
+    doc.update({"id": uid("ag"), "owner_user_id": user["user_id"], "reference_id": ref_id,
                 "verification_status": "PENDING", "verified": False,
                 "psara_status": "PENDING", "gst_verified": False,
                 "total_guards": total, "rating": 0, "contracts_completed": 0,
@@ -981,6 +992,9 @@ async def register_agency(body: AgencyIn, user: dict = Depends(get_current_user)
     admin = await db.users.find_one({"email": ADMIN_EMAIL}, {"_id": 0})
     if admin:
         await notify(admin["user_id"], "verification", "New agency registered", f"{doc['name']} awaits verification.")
+    owner_email = user.get("email", "")
+    asyncio.create_task(send_agency_registration_admin_alert(doc, owner_email))
+    asyncio.create_task(send_agency_registration_confirmation(owner_email, doc, doc.get("reference_id", doc["id"])))
     doc.pop("_id", None)
     return doc
 
@@ -1006,6 +1020,7 @@ class DocIn(BaseModel):
     doc_type: str
     file_url: str
     file_path: Optional[str] = ""
+    file_id: Optional[str] = ""
     original_filename: Optional[str] = ""
     expiry_date: Optional[str] = ""
 
@@ -1014,10 +1029,14 @@ class DocIn(BaseModel):
 async def upload_document(body: DocIn, user: dict = Depends(require_roles("agency"))):
     ag = await get_my_agency(user)
     doc = {"id": uid("doc"), "agency_id": ag["id"], "doc_type": body.doc_type,
-           "file_url": body.file_url, "file_path": body.file_path,
+           "file_url": body.file_url, "file_path": body.file_path, "file_id": body.file_id,
            "original_filename": body.original_filename, "expiry_date": body.expiry_date,
            "status": "PENDING", "is_deleted": False, "uploaded_at": now_iso()}
     await db.agency_documents.insert_one(doc)
+    # Mark the backing file as a private document owned by this agency owner.
+    if body.file_path:
+        await db.files.update_one({"storage_path": body.file_path},
+                                  {"$set": {"kind": "document", "agency_owner_user_id": ag["owner_user_id"]}})
     await db.agencies.update_one({"id": ag["id"]}, {"$set": {"verification_status": "UNDER_REVIEW"}})
     doc.pop("_id", None)
     return doc
@@ -1039,7 +1058,8 @@ async def my_documents(user: dict = Depends(require_roles("agency"))):
 
 
 @api.post("/uploads")
-async def upload_file(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+async def upload_file(file: UploadFile = File(...), kind: str = Form("image"),
+                     user: dict = Depends(get_current_user)):
     ext = (file.filename.rsplit(".", 1)[-1] if "." in (file.filename or "") else "bin").lower()
     if ext not in storage.MIME_TYPES:
         raise HTTPException(status_code=400, detail="Unsupported file type. Use PNG, JPG, WEBP or PDF.")
@@ -1054,18 +1074,42 @@ async def upload_file(file: UploadFile = File(...), user: dict = Depends(get_cur
         logger.error(f"Upload failed: {e}")
         raise HTTPException(status_code=502, detail="Upload failed, please try again")
     stored = result.get("path", path)
+    file_kind = "document" if kind == "document" else ("logo" if kind == "logo" else "image")
     rec = {"id": uid("file"), "storage_path": stored, "original_filename": file.filename,
-           "content_type": ctype, "size": result.get("size", len(data)),
-           "owner_user_id": user["user_id"], "is_deleted": False, "created_at": now_iso()}
+           "content_type": ctype, "size": result.get("size", len(data)), "kind": file_kind,
+           "owner_user_id": user["user_id"],
+           "agency_owner_user_id": user["user_id"] if file_kind == "document" else None,
+           "is_deleted": False, "created_at": now_iso()}
     await db.files.insert_one(rec)
-    return {"id": rec["id"], "path": stored, "url": f"/api/files/{stored}",
+    # Documents are private; expose them only via the authenticated /files/doc/{id} route.
+    url = f"/api/files/doc/{rec['id']}" if file_kind == "document" else f"/api/files/{stored}"
+    return {"id": rec["id"], "path": stored, "url": url,
             "original_filename": file.filename, "content_type": ctype}
+
+
+@api.get("/files/doc/{file_id}")
+async def serve_document(file_id: str, user: dict = Depends(get_current_user)):
+    rec = await db.files.find_one({"id": file_id}, {"_id": 0})
+    if not rec or rec.get("is_deleted"):
+        raise HTTPException(status_code=404, detail="File not found")
+    is_admin = "admin" in user.get("roles", [])
+    is_owner = user["user_id"] in (rec.get("owner_user_id"), rec.get("agency_owner_user_id"))
+    if not (is_admin or is_owner):
+        raise HTTPException(status_code=403, detail="Forbidden: not allowed to view this document")
+    try:
+        content, ctype = storage.get_object(rec["storage_path"])
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
+    return Response(content=content, media_type=rec.get("content_type", ctype))
 
 
 @api.get("/files/{path:path}")
 async def serve_file(path: str):
     rec = await db.files.find_one({"storage_path": path}, {"_id": 0})
     if not rec:
+        raise HTTPException(status_code=404, detail="File not found")
+    # Private documents are never served publicly — use /files/doc/{id} (authenticated).
+    if rec.get("kind") == "document":
         raise HTTPException(status_code=404, detail="File not found")
     try:
         content, ctype = storage.get_object(path)
@@ -1200,6 +1244,18 @@ async def admin_agencies(user: dict = Depends(require_roles("admin"))):
     return await db.agencies.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
 
 
+@api.get("/admin/agencies/{agency_id}/documents")
+async def admin_agency_documents(agency_id: str, user: dict = Depends(require_roles("admin"))):
+    ag = await db.agencies.find_one({"id": agency_id}, {"_id": 0, "id": 1, "name": 1})
+    if not ag:
+        raise HTTPException(status_code=404, detail="Agency not found")
+    docs = await db.agency_documents.find(
+        {"agency_id": agency_id, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("uploaded_at", -1).to_list(200)
+    for d in docs:
+        d["view_url"] = f"/api/files/doc/{d['file_id']}" if d.get("file_id") else None
+    return {"agency": ag, "documents": docs}
+
+
 @api.post("/admin/agencies/{agency_id}/verify")
 async def verify_agency(agency_id: str, request: Request, user: dict = Depends(require_roles("admin"))):
     body = await request.json()
@@ -1227,6 +1283,7 @@ async def pending_documents(user: dict = Depends(require_roles("admin"))):
         {"id": {"$in": agency_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(None)}
     for d in docs:
         d["agency_name"] = agencies.get(d["agency_id"], "Unknown")
+        d["view_url"] = f"/api/files/doc/{d['file_id']}" if d.get("file_id") else None
     return docs
 
 
@@ -1802,13 +1859,26 @@ async def root():
 
 app.include_router(api)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS: wildcard "*" is invalid with credentials. Prefer explicit origins from
+# CORS_ORIGINS; otherwise reflect the request origin (credential-safe) so cookies
+# work on both the Emergent preview and the custom domain.
+_cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
+if _cors_origins and _cors_origins != ["*"]:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+else:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=".*",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 
 async def ensure_admin():
@@ -1838,6 +1908,7 @@ async def startup():
     await seed_module.ensure_seed(db)
     await seed_module.ensure_content(db)
     await ensure_lead_fields()
+    await ensure_document_links()
     await ensure_admin()
     try:
         storage.init_storage()
@@ -1845,6 +1916,33 @@ async def startup():
     except Exception as e:
         logger.error(f"Storage init failed (uploads may not work): {e}")
     logger.info("GuardDekho startup complete")
+
+
+async def ensure_document_links():
+    """Idempotent: link legacy agency documents to their backing file records and
+    mark those files private (kind=document) so they stop being publicly served."""
+    files = await db.files.find({}, {"_id": 0, "id": 1, "storage_path": 1}).to_list(None)
+    by_path = {f["storage_path"]: f["id"] for f in files if f.get("storage_path")}
+    docs = await db.agency_documents.find(
+        {}, {"_id": 0, "id": 1, "file_path": 1, "file_id": 1, "agency_id": 1}).to_list(None)
+    owners = {a["id"]: a.get("owner_user_id") for a in await db.agencies.find(
+        {}, {"_id": 0, "id": 1, "owner_user_id": 1}).to_list(None)}
+    doc_paths, linked = [], 0
+    for d in docs:
+        fp = d.get("file_path")
+        if not fp:
+            continue
+        doc_paths.append(fp)
+        if not d.get("file_id") and fp in by_path:
+            await db.agency_documents.update_one({"id": d["id"]}, {"$set": {"file_id": by_path[fp]}})
+            linked += 1
+        await db.files.update_one(
+            {"storage_path": fp},
+            {"$set": {"kind": "document", "agency_owner_user_id": owners.get(d.get("agency_id"))}})
+    # Any remaining untagged files are logos/images -> public by default.
+    await db.files.update_many({"kind": {"$exists": False}}, {"$set": {"kind": "image"}})
+    if linked:
+        logger.info(f"Linked {linked} legacy documents to file records")
 
 
 async def ensure_lead_fields():

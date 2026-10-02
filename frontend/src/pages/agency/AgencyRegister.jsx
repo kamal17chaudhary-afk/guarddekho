@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Building2, Upload, X, Loader2, ArrowLeft, ArrowRight, CheckCircle2, Copy } from "lucide-react";
@@ -54,6 +54,13 @@ export default function AgencyRegister() {
   const set = (k, v) => { setF((s) => ({ ...s, [k]: v })); setErrs((e) => ({ ...e, [k]: undefined })); };
   const toArr = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
 
+  // Open at the top with the first field focused so the form is immediately usable.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const t = setTimeout(() => document.querySelector('[data-testid="ar-name"]')?.focus(), 120);
+    return () => clearTimeout(t);
+  }, []);
+
   const validateStep = () => {
     const e = {};
     if (step === 0) {
@@ -104,7 +111,7 @@ export default function AgencyRegister() {
       const { data } = await api.post("/agencies/signup", { account, agency });
       if (logoFile) {
         try {
-          const fd = new FormData(); fd.append("file", logoFile);
+          const fd = new FormData(); fd.append("file", logoFile); fd.append("kind", "logo");
           const up = await api.post("/uploads", fd, { headers: { "Content-Type": "multipart/form-data" } });
           await api.put("/agencies/mine/profile", { ...agency, logo: up.data.url });
         } catch { /* logo optional */ }
@@ -112,9 +119,9 @@ export default function AgencyRegister() {
       for (const d of docs) {
         if (!d.file || !d.doc_type) continue;
         try {
-          const fd = new FormData(); fd.append("file", d.file);
+          const fd = new FormData(); fd.append("file", d.file); fd.append("kind", "document");
           const up = await api.post("/uploads", fd, { headers: { "Content-Type": "multipart/form-data" } });
-          await api.post("/agencies/documents", { doc_type: d.doc_type, expiry_date: d.expiry || "", file_url: up.data.url, file_path: up.data.path, original_filename: up.data.original_filename });
+          await api.post("/agencies/documents", { doc_type: d.doc_type, expiry_date: d.expiry || "", file_url: up.data.url, file_path: up.data.path, file_id: up.data.id, original_filename: up.data.original_filename });
         } catch { /* continue */ }
       }
       await checkAuth?.();

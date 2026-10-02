@@ -23,6 +23,7 @@ EMAIL_KEY = os.environ.get("EMERGENT_EMAIL_KEY")
 EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "GuardDekho.com")
 EMAIL_REPLY_TO = os.environ.get("EMAIL_REPLY_TO")
 ENQUIRY_ALERT_EMAIL = os.environ.get("ENQUIRY_ALERT_EMAIL")
+AGENCY_ALERT_EMAIL = os.environ.get("AGENCY_ALERT_EMAIL")
 
 _SHORTENERS = ("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "goo.gl", "rebrand.ly")
 _CRED_ASK = ("reply with your password", "reply with the code", "send your password", "cvv",
@@ -189,3 +190,82 @@ async def send_lead_forward_email(to_email: str, agency_name: str, lead: dict) -
         logger.info(f"Lead forward email sent to {agency_name}: {email_id}")
     except Exception as e:
         logger.warning(f"Lead forward email failed (non-blocking): {e}")
+
+
+async def send_agency_registration_admin_alert(agency: dict, owner_email: str) -> None:
+    """Notify the ops inbox that a new agency has registered. Never raises."""
+    recipient = AGENCY_ALERT_EMAIL or ENQUIRY_ALERT_EMAIL
+    if not EMAIL_KEY or not recipient:
+        logger.info("Agency registration admin alert skipped: email not configured")
+        return
+    try:
+        ho = agency.get("head_office") or {}
+        rows = [
+            ("Agency", agency.get("name")),
+            ("Reference ID", agency.get("reference_id")),
+            ("Owner / Director", agency.get("owner_name")),
+            ("Contact Person", agency.get("contact_person")),
+            ("Owner Email", owner_email),
+            ("Mobile", agency.get("mobile")),
+            ("City / State", f"{ho.get('city', '')} {ho.get('state', '')}".strip()),
+            ("Pincode", ho.get("pincode")),
+            ("PSARA Licence", agency.get("psara_number")),
+            ("GST Number", agency.get("gst_number")),
+            ("Business Type", agency.get("business_type")),
+            ("Services", ", ".join(agency.get("services", []) or [])),
+        ]
+        trs = "".join(
+            f'<tr><td style="padding:6px 12px;color:#64748b;font-size:13px;vertical-align:top;'
+            f'white-space:nowrap">{escape(str(label))}</td>'
+            f'<td style="padding:6px 12px;color:#0f172a;font-size:14px">{escape(str(val))}</td></tr>'
+            for label, val in rows if val
+        )
+        subject = f"New agency registered: {agency.get('name', 'Unknown')} — GuardDekho.com"
+        html = (
+            '<table role="presentation" width="100%" style="max-width:560px;font-family:Arial,sans-serif">'
+            '<tr><td style="padding:20px 12px">'
+            '<p style="font-size:16px;color:#0f172a;margin:0 0 4px">New security agency registered</p>'
+            '<p style="font-size:13px;color:#64748b;margin:0 0 16px">A new agency has signed up on GuardDekho.com and '
+            'is awaiting verification. Sign in to the Admin panel to review their details and documents.</p>'
+            f'<table role="presentation" width="100%" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate">{trs}</table>'
+            '<p style="font-size:12px;color:#94a3b8;margin:16px 0 0">Sent by GuardDekho.com. '
+            'This is an internal notification — we never ask for passwords or payment details by email.</p>'
+            '</td></tr></table>'
+        )
+        email_id = await _send_email(to=recipient, subject=subject, html=html)
+        logger.info(f"Agency registration admin alert sent: {email_id}")
+    except Exception as e:
+        logger.warning(f"Agency registration admin alert failed (non-blocking): {e}")
+
+
+async def send_agency_registration_confirmation(owner_email: str, agency: dict, reference_id: str) -> None:
+    """Confirm to the agency owner that their registration was received. Never raises."""
+    if not EMAIL_KEY or not owner_email:
+        logger.info("Agency registration confirmation skipped: email not configured or no recipient")
+        return
+    try:
+        agency_name = agency.get("name", "your agency")
+        subject = "Your GuardDekho.com agency registration was received"
+        html = (
+            '<table role="presentation" width="100%" style="max-width:560px;font-family:Arial,sans-serif">'
+            '<tr><td style="padding:20px 12px">'
+            f'<p style="font-size:16px;color:#0f172a;margin:0 0 4px">Thank you for registering {escape(agency_name)}</p>'
+            '<p style="font-size:13px;color:#475569;margin:0 0 16px;line-height:1.6">Your agency registration has been '
+            'received by GuardDekho.com. Our team will review your details and verification documents. You will be '
+            'notified once your agency is verified. Until then your status stays <strong>Pending Verification</strong>.</p>'
+            '<table role="presentation" width="100%" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate">'
+            f'<tr><td style="padding:6px 12px;color:#64748b;font-size:13px">Reference ID</td>'
+            f'<td style="padding:6px 12px;color:#0f172a;font-size:14px;font-weight:bold">{escape(str(reference_id))}</td></tr>'
+            f'<tr><td style="padding:6px 12px;color:#64748b;font-size:13px">Status</td>'
+            f'<td style="padding:6px 12px;color:#b45309;font-size:14px">Pending Verification</td></tr>'
+            '</table>'
+            '<p style="font-size:13px;color:#475569;margin:16px 0 0;line-height:1.6">You can sign in to your '
+            'Agency Dashboard anytime to add documents, manage your profile and respond to leads.</p>'
+            '<p style="font-size:12px;color:#94a3b8;margin:16px 0 0">Sent by GuardDekho.com, operated by Vent Cure '
+            'Hospitality LLP. We never ask for passwords or payment details by email.</p>'
+            '</td></tr></table>'
+        )
+        email_id = await _send_email(to=owner_email, subject=subject, html=html)
+        logger.info(f"Agency registration confirmation sent to {owner_email}: {email_id}")
+    except Exception as e:
+        logger.warning(f"Agency registration confirmation failed (non-blocking): {e}")

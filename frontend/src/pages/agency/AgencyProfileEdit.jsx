@@ -47,7 +47,7 @@ export default function AgencyProfileEdit() {
     const file = e.target.files?.[0]; if (!file) return;
     setLogoUploading(true);
     try {
-      const fd = new FormData(); fd.append("file", file);
+      const fd = new FormData(); fd.append("file", file); fd.append("kind", "logo");
       const { data } = await api.post("/uploads", fd, { headers: { "Content-Type": "multipart/form-data" } });
       setA({ ...a, logo: data.url });
       await api.put("/agencies/mine/profile", { ...a, logo: data.url });
@@ -61,9 +61,9 @@ export default function AgencyProfileEdit() {
     if (!docFile) return toast.error("Choose a file to upload");
     setUploading(true);
     try {
-      const fd = new FormData(); fd.append("file", docFile);
+      const fd = new FormData(); fd.append("file", docFile); fd.append("kind", "document");
       const { data } = await api.post("/uploads", fd, { headers: { "Content-Type": "multipart/form-data" } });
-      await api.post("/agencies/documents", { ...newDoc, file_url: data.url, file_path: data.path, original_filename: data.original_filename });
+      await api.post("/agencies/documents", { ...newDoc, file_url: data.url, file_path: data.path, file_id: data.id, original_filename: data.original_filename });
       toast.success("Document submitted for verification (status: PENDING)");
       setNewDoc({ doc_type: "", expiry_date: "" }); setDocFile(null); if (docRef.current) docRef.current.value = ""; load();
     } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
@@ -138,7 +138,7 @@ export default function AgencyProfileEdit() {
                   <td className="p-3 text-center"><StatusPill status={d.status} /></td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
-                      {d.file_url && <a href={`${BACKEND}${d.file_url}`} target="_blank" rel="noreferrer" title="Preview"><Button size="icon" variant="outline" className="h-8 w-8 border-navy-300" data-testid={`doc-view-${d.id}`}><Eye size={14} /></Button></a>}
+                      {(d.file_id || d.file_url) && <a href={d.file_id ? `${BACKEND}/api/files/doc/${d.file_id}` : `${BACKEND}${d.file_url}`} target="_blank" rel="noreferrer" title="Preview"><Button size="icon" variant="outline" className="h-8 w-8 border-navy-300" data-testid={`doc-view-${d.id}`}><Eye size={14} /></Button></a>}
                       <Button size="icon" variant="outline" className="h-8 w-8 border-red-200 text-red-600 hover:bg-red-50" onClick={() => delDoc(d.id)} data-testid={`doc-delete-${d.id}`}><Trash2 size={14} /></Button>
                     </div>
                   </td>
