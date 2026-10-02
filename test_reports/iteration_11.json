@@ -1,0 +1,35 @@
+{
+  "summary": "Phase 1 Production Repair verified end-to-end. Backend pytest 12/12 PASS (/app/backend/tests/test_phase1_repair.py). Frontend Playwright confirmed admin login+refresh+navigation across /admin/{dashboard,agencies,verification,users,settings}; view-details modal on /admin/agencies renders agency documents with Open link; /admin/verification shows per-row View link pointing to /api/files/doc/{id}; 401 cookie-cleared flow redirects to /login; all 5 'Register Agency/Register Your Agency' CTAs (top nav, for-agencies, about, contact, login) navigate to the register form, open scrolled to top (scrollY=0), and focus ar-name; general scroll-to-top on route change confirmed. Backend logs show both email tasks fired on signup: 'Agency registration admin alert sent' (202 Accepted) and the confirmation attempt (422 for fake domain) is warned non-blocking. Public GET /api/files/{storage_path} returns 404 for document kind; GET /api/files/doc/{id} returns 401 unauth, 403 for non-owner customer, 200 for owner and admin.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin view-details Dialog", "issues": ["Radix DialogContent missing aria-describedby/Description — a11y warning only, non-blocking"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_phase1_repair.py",
+    "/app/test_reports/pytest/phase1_repair.xml"
+  ],
+  "action_items": [
+    "Optional: add <DialogDescription> or aria-describedby to the Admin Agencies view-details Dialog to silence Radix a11y warning."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 1962 lines — still above the 700-line guideline; recommend extracting agencies, uploads, admin, email routers to separate modules.",
+    "api.js axios interceptor is correctly spec-compliant: 401 (non-/auth/me) toasts the exact 'Your session has expired. Please log in again.' and redirects to /login with ?next=; 403 toasts the exact permission string and does NOT redirect. Note: toasts fired by interceptor only apply to axios-origin calls; raw fetch bypasses it (not a defect, documented behavior).",
+    "upload_file routes 'document' files through private /api/files/doc/{id} and keeps serve_file 404'ing document kinds — good defense in depth.",
+    "agency_signup and register_agency fire send_agency_registration_admin_alert and send_agency_registration_confirmation via asyncio.create_task; email_service wraps both with try/except so a failed send cannot roll back the DB insert — verified against bad domain (422) still returning ok:true."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_phase1_repair.py",
+    "/app/test_reports/iteration_11.json"
+  ],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100% (all 4 issues verified)"},
+  "test_credentials": "Admin kamal.17chaudhary@gmail.com / GuardDekho@2026 (from /app/memory/test_credentials.md). Fresh customer+agency created per-run via /api/auth/register + /api/agencies/signup; test sessions injected via conftest.create_session.",
+  "seed_data_creation": "Several TEST_Signup_* and TEST_DocAgency_* agencies created (safe TEST_ prefix for future cleanup). One real PDF document uploaded through /api/uploads bound to a TEST_ agency.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_phase1_repair.py is the regression file for the 4 Phase-1 defects: (1) non-blocking signup emails, (2) document privacy (public 404, /files/doc 401/403/200 role matrix, admin agency documents endpoint, pending documents view_url), (3) admin 401 vs 403 API shape, and (4) CTA/scroll/focus verified via Playwright. Toast capture after cookie-clear 401 often reads empty because Sonner auto-dismisses before query; rely on URL redirect to /login as the signal and on code review of src/lib/api.js for the exact toast strings.",
+  "rca of the issue": "N/A — all 4 Phase-1 fixes confirmed working as specified."
+}

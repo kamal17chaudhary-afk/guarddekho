@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/KpiCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { StatusPill, VerifiedBadge, Stars, LoadingScreen } from "@/components/common";
 
 const BACKEND = process.env.REACT_APP_BACKEND_URL;
@@ -77,6 +77,7 @@ export default function AdminAgencies() {
         <DialogContent className="max-w-2xl" data-testid="agency-detail-modal">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Building2 size={18} className="text-brand" /> {detail?.agency?.name}</DialogTitle>
+            <DialogDescription>Agency profile summary and verification documents.</DialogDescription>
           </DialogHeader>
           {detail && (
             <div className="space-y-4">
